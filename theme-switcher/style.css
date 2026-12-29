@@ -1,17 +1,19 @@
 @import url("../.wallpaper-theme/palette.css");
 
+* {
+  border-radius: 0;
+}
+
 window {
   background: alpha(@theme_bg, 0.96);
   color: @theme_fg;
   border: 1px solid alpha(@theme_accent, 0.55);
-  border-radius: 18px;
 }
 .title { font-size: 19px; font-weight: 700; color: @theme_fg; }
 .subtitle { color: @theme_muted; font-size: 12px; }
 .wall-card {
   background: alpha(@theme_muted, 0.18);
   border: 1px solid alpha(@theme_muted, 0.35);
-  border-radius: 13px;
   padding: 7px;
   color: #e9e5ee;
 }
