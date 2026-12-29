@@ -23,6 +23,7 @@ local terminal    = "kitty"
 local fileManager = "thunar"
 local menu        = "wofi"
 local cursor      = "hyprctl setcursor miku-cursor-linux 24"
+local themeScript = "/home/hanhaj3/dotfiles/theme-switcher/switcher.py"
 
 
 -------------------
@@ -30,10 +31,11 @@ local cursor      = "hyprctl setcursor miku-cursor-linux 24"
 -------------------
 
 -- Original:
--- exec-once = $cursor & awww-daemon & udiskie & spotify
+-- exec-once = $cursor & (pgrep -x awww-daemon >/dev/null || awww-daemon) & udiskie & spotify
 
 hl.on("hyprland.start", function()
-    hl.exec_cmd(cursor .. " & awww-daemon & udiskie --automount")
+    hl.exec_cmd(cursor .. " & (pgrep -x awww-daemon >/dev/null || awww-daemon) & udiskie --automount")
+    hl.exec_cmd("python3 " .. themeScript .. " restore")
     hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent &")
     hl.exec_cmd("env GTK_THEME=Adwaita:dark waybar &")
 end)
@@ -278,6 +280,20 @@ hl.device({
 
 local mainMod = "SUPER"
 
+-- Wallpaper and generated color themes
+hl.bind(mainMod .. " + TAB", hl.dsp.exec_cmd("python3 " .. themeScript .. " picker"))
+hl.bind(mainMod .. " + Caps_Lock", hl.dsp.exec_cmd("python3 " .. themeScript .. " random"))
+hl.window_rule({
+    name = "wallpaper-picker",
+    match = { class = "^org\\.dotfiles\\.WallpaperSwitcher$" },
+    float = true,
+    center = true,
+    size = "900 650",
+    fullscreen = false,
+    fullscreen_state = "0 0",
+    suppress_event = "fullscreen",
+})
+
 
 -- Applications
 
@@ -288,7 +304,7 @@ hl.bind(mainMod .. " + Z", hl.dsp.exec_cmd("firefox"))
 hl.bind(mainMod .. " + T", hl.dsp.exec_cmd("Telegram"))
 hl.bind(mainMod .. " + X", hl.dsp.exec_cmd("steam"))
 hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("discord"))
-hl.bind("ALT + S", hl.dsp.exec_cmd("spotify"))
+hl.bind("ALT + S", hl.dsp.exec_cmd("tauon"))
 hl.bind(mainMod .. " + O", hl.dsp.exec_cmd("obs"))
 hl.bind(mainMod .. " + U", hl.dsp.exec_cmd("unityhub"))
 hl.bind("ALT + R", hl.dsp.exec_cmd("/opt/renpy/renpy.sh"))
@@ -296,7 +312,13 @@ hl.bind("ALT + R", hl.dsp.exec_cmd("/opt/renpy/renpy.sh"))
 -- Window actions
 
 hl.bind(mainMod .. " + C", hl.dsp.window.close())
-hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen())
+hl.bind(mainMod .. " + F", function()
+    local active = hl.get_active_window()
+    if active ~= nil and active.class == "org.dotfiles.WallpaperSwitcher" then
+        return
+    end
+    hl.dispatch(hl.dsp.window.fullscreen())
+end)
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 

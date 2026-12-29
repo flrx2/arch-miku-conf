@@ -1,0 +1,6 @@
+[Unit]
+Description=Copy active desktop configs to dotfiles and push changes
+
+[Service]
+Type=oneshot
+ExecStart=%h/dotfiles/scripts/sync-dotfiles.sh

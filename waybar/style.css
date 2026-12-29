@@ -1,0 +1,187 @@
+@import url("../.wallpaper-theme/palette.css");
+
+* {
+    font-family: "Coiny Cyrillic";
+    font-size: 13px;
+    border: none;
+    min-height: 0;
+}
+
+#waybar {
+    padding: 4px 6px;
+}
+
+window#waybar {
+    background: alpha(@theme_bg, 0.88);
+    background-color: alpha(@theme_bg, 0.88);
+    background-image: none;
+    box-shadow: none;
+    border: none;
+    color: @theme_fg;
+}
+
+/* Keep the whole left segment on a solid surface over black and white images. */
+#workspaces,
+#window {
+    padding: 0 5px;
+    margin: 4px 5px;
+    background: alpha(@theme_bg, 0.97);
+    border-radius: 9px;
+}
+
+/* WORKSPACES */
+
+#workspaces button {
+    padding: 0 9px;
+    margin: 4px 2px;
+    background: transparent;
+    color: @theme_fg;
+    border-radius: 6px;
+}
+
+#workspaces button:hover {
+    color: @theme_accent;
+}
+
+#workspaces button.active {
+    background: alpha(@theme_accent, 0.22);
+    color: @theme_accent;
+    border-radius: 6px;
+}
+
+/* WINDOW */
+
+#window {
+    padding: 0 10px;
+    margin: 4px 5px;
+    background: alpha(@theme_bg, 0.97);
+    color: @theme_fg;
+    border-radius: 9px;
+}
+
+/* COMMON MODULES */
+
+#clock,
+#pulseaudio,
+#memory,
+#network,
+#custom-bluetooth,
+#custom-cpu_combined,
+#custom-gpu_combined,
+#language,
+#custom-audio-switch,
+#tray {
+    padding: 0 10px;
+    margin: 4px 6px;
+    background: alpha(@theme_bg, 0.94);
+    color: @theme_fg;
+    border-radius: 8px;
+}
+
+/* Keep the center modules legible over bright or monochrome wallpapers. */
+#clock,
+#language,
+#custom-audio-switch,
+#custom-bluetooth {
+    background: alpha(@theme_bg, 0.94);
+    border-radius: 9px;
+}
+
+/* CLOCK */
+
+#clock {
+    color: @theme_accent;
+    font-weight: bold;
+}
+
+/* AUDIO */
+
+#custom-audio-switch {
+    color: @theme_accent;
+}
+
+#pulseaudio {
+    color: @theme_fg;
+}
+
+#custom-audio-switch:hover {
+    color: @theme_accent;
+}
+
+/* NETWORK */
+
+#network {
+    color: @theme_fg;
+}
+
+#network:hover {
+    background: alpha(@theme_accent, 0.18);
+    color: @theme_accent;
+}
+
+/* CPU / GPU */
+
+#custom-cpu_combined {
+    color: @theme_fg;
+}
+
+#custom-gpu_combined {
+    color: @theme_fg;
+}
+
+/* MEMORY */
+
+#memory {
+    color: @theme_fg;
+}
+
+/* NETWORK SPEED */
+
+/* BLUETOOTH */
+
+#custom-bluetooth {
+    color: @theme_accent;
+}
+
+/* LANGUAGE */
+
+#language {
+    color: @theme_accent;
+    font-weight: bold;
+}
+
+/* TRAY */
+
+#tray {
+    padding: 0 8px;
+}
+
+#tray > .passive {
+    opacity: 0.7;
+}
+
+#tray > .needs-attention {
+    color: @theme_accent;
+}
+
+/* POOP BUTTON */
+
+#custom-cal {
+    padding: 0px 6px;
+    margin: 4px 8px 4px 8px;
+    color: @theme_fg;
+}
+
+#custom-cal:hover {
+    background: alpha(@theme_accent, 0.18);
+    color: @theme_accent;
+    border-radius: 12px;
+}
+
+window#waybar.background {
+    background: transparent;
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+    border: none;
+}

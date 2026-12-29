@@ -1,11 +1,13 @@
-@define-color primary #D1A260;
-@define-color secondary #696969;
-@define-color background #1C1B1F;
-@define-color surface #212121;
-@define-color on-primary #FFF3DA;
-@define-color on-secondary #CAC4D0;
-@define-color on-background #E6E1E5;
-@define-color on-surface #F4EFF4;
+@import url("file:///home/hanhaj3/dotfiles/.wallpaper-theme/palette.css");
+
+@define-color primary @theme_accent;
+@define-color secondary @theme_muted;
+@define-color background @theme_bg;
+@define-color surface @theme_bg;
+@define-color on-primary @theme_on_accent;
+@define-color on-secondary @theme_fg;
+@define-color on-background @theme_fg;
+@define-color on-surface @theme_fg;
 
 * {
     font-family: "Iosevka Nerd Font", monospace;

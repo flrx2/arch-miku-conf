@@ -1,0 +1,8 @@
+{
+  "wallpaper_dir": "walapper",
+  "runtime_dir": ".wallpaper-theme",
+  "thumbnail_size": [240, 150],
+  "columns": 3,
+  "monitor": "",
+  "transition_ms": 900
+}

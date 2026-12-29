@@ -1,0 +1,71 @@
+@import "/home/hanhaj3/dotfiles/.wallpaper-theme/palette.rasi"
+
+* {
+    font:                       "JetBrainsMono Nerd Font 10";
+    
+    /* Цветовая палитра под ваш рабочий стол */
+    bg-col:                     @switcher-bg; /* Тёмно-синий с полупрозрачностью */
+    bg-selected:                @switcher-accent;                /* Выделенный элемент */
+    border-col:                 @switcher-accent;                /* Ярко-голубой акцент */
+    fg-col:                     @switcher-fg;                /* Основной цвет текста */
+    fg-muted:                   @switcher-muted;                /* Приглушенный цвет */
+    accent-blue:                @switcher-accent;                /* Голубой текст/иконки */
+
+    background-color:           transparent;
+    text-color:                 @fg-col;
+    margin:                     0;
+    padding:                    0;
+}
+
+window {
+    width:                      460px;
+    background-color:           @bg-col;
+    border:                     1px;
+    border-color:               @border-col;
+    border-radius:              8px;
+    padding:                    16px;
+}
+
+mainbox {
+    children:                   [ inputbar, listview ];
+    spacing:                    12px;
+}
+
+inputbar {
+    children:                   [ prompt, entry ];
+    background-color:           @switcher-bg;
+    border-radius:              6px;
+    border:                     1px;
+    border-color:               @switcher-muted;
+    padding:                    8px 12px;
+    spacing:                    10px;
+}
+
+prompt {
+    text-color:                 @accent-blue;
+}
+
+entry {
+    placeholder:                "Поиск сети...";
+    placeholder-color:          @fg-muted;
+    text-color:                 @fg-col;
+}
+
+listview {
+    lines:                      8;
+    columns:                    1;
+    spacing:                    4px;
+    cycle:                      true;
+    dynamic:                    true;
+}
+
+element {
+    padding:                    8px 12px;
+    border-radius:              6px;
+    text-color:                 @fg-col;
+}
+
+element selected {
+    background-color:           @bg-selected;
+    text-color:                 @switcher-on-accent;
+}
