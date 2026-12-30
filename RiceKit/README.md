@@ -7,7 +7,7 @@ RiceKit is the audio and music part of Arch Miku Conf. It provides two compact G
 - **Super + A:** output and input selectors, master mute and volume, application volume, Bluetooth status, and automatic Bluetooth/wired output switching.
 - **Alt + X:** Tauon MPRIS controls, cover art, title and artist, elapsed and total time, seek slider, previous, play/pause, and next.
 
-The audio popover is started hidden with the Hyprland session and keeps its device list warm. Both popovers load the generated wallpaper palette and update their styling when it changes.
+The audio popover is started hidden with the Hyprland session and keeps its device list warm. Both popovers load the generated wallpaper palette and update their styling when it changes. Tauon uses the matching generated theme file too.
 
 ## Requirements
 

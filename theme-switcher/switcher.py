@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import configparser
 import fcntl
 import hashlib
 import json
 import os
 import random
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -253,6 +255,448 @@ def rasi_config(theme: dict[str, str]) -> str:
             f"  switcher-muted: {theme['color8']};\n}}\n")
 
 
+def dark_app_palette(theme: dict[str, str]) -> dict[str, str]:
+    """Keep app surfaces dark while carrying the wallpaper accent through."""
+    accent = rgb(theme["accent"])
+    base = (19, 20, 27)
+    surface = tuple(round(a * 0.91 + b * 0.09) for a, b in zip(base, accent))
+    raised = tuple(round(a * 0.80 + b * 0.20) for a, b in zip(base, accent))
+    hover = tuple(round(a * 0.67 + b * 0.33) for a, b in zip(base, accent))
+    edge = tuple(round(a * 0.48 + b * 0.52) for a, b in zip(base, accent))
+    accent = readable_foreground(surface, accent)
+    return {
+        "bg": hx(base), "surface": hx(surface), "raised": hx(raised),
+        "hover": hx(hover), "edge": hx(edge), "accent": hx(accent),
+        "fg": "#eeeef2", "muted": "#a7a9b4",
+        "accent_fg": hx(readable_foreground(accent, base)),
+    }
+
+
+FIREFOX_BEGIN = "/* BEGIN ARCH MIKU DYNAMIC THEME */"
+FIREFOX_END = "/* END ARCH MIKU DYNAMIC THEME */"
+
+
+def firefox_theme_css(theme: dict[str, str]) -> str:
+    p = dark_app_palette(theme)
+    return f'''{FIREFOX_BEGIN}
+:root {{
+  color-scheme: dark !important;
+  --arch-bg: {p["bg"]};
+  --arch-surface: {p["surface"]};
+  --arch-raised: {p["raised"]};
+  --arch-hover: {p["hover"]};
+  --arch-edge: {p["edge"]};
+  --arch-fg: {p["fg"]};
+  --arch-muted: {p["muted"]};
+  --arch-accent: {p["accent"]};
+  --toolbar-bgcolor: var(--arch-bg) !important;
+  --toolbar-color: var(--arch-fg) !important;
+  --lwt-accent-color: var(--arch-bg) !important;
+  --lwt-text-color: var(--arch-fg) !important;
+  --lwt-selected-tab-background-color: var(--arch-raised) !important;
+  --lwt-tab-line-color: var(--arch-accent) !important;
+  --lwt-toolbar-field-background-color: var(--arch-surface) !important;
+  --lwt-toolbar-field-color: var(--arch-fg) !important;
+  --lwt-toolbar-field-border-color: var(--arch-edge) !important;
+  --lwt-toolbar-field-focus-background-color: var(--arch-raised) !important;
+  --lwt-toolbar-field-focus-color: var(--arch-fg) !important;
+  --lwt-toolbar-field-focus-border-color: var(--arch-accent) !important;
+  --lwt-toolbar-field-highlight: var(--arch-accent) !important;
+  --lwt-toolbar-field-highlight-text: {p["accent_fg"]} !important;
+}}
+#navigator-toolbox, #toolbar-menubar, #TabsToolbar, #nav-bar,
+#PersonalToolbar, #sidebar-box, #sidebar, #sidebar-header {{
+  background-color: var(--arch-bg) !important;
+  color: var(--arch-fg) !important;
+}}
+.tabbrowser-tab .tab-background {{ background-color: var(--arch-bg) !important; }}
+.tabbrowser-tab[selected] .tab-background {{
+  background-color: var(--arch-raised) !important;
+  box-shadow: inset 0 2px var(--arch-accent) !important;
+}}
+.tabbrowser-tab:hover .tab-background {{ background-color: var(--arch-hover) !important; }}
+#urlbar-background, #searchbar {{
+  background-color: var(--arch-surface) !important;
+  border-color: var(--arch-edge) !important;
+}}
+#urlbar[focused] > #urlbar-background, #searchbar:focus-within {{
+  background-color: var(--arch-raised) !important;
+  border-color: var(--arch-accent) !important;
+}}
+toolbar .toolbarbutton-1:hover {{ background-color: var(--arch-hover) !important; }}
+toolbar .toolbarbutton-1[open] {{ background-color: var(--arch-raised) !important; }}
+menupopup, panel {{
+  --panel-background: var(--arch-surface) !important;
+  --panel-color: var(--arch-fg) !important;
+  --panel-border-color: var(--arch-edge) !important;
+}}
+menupopup > menuitem:hover, menupopup > menu:hover {{
+  background-color: var(--arch-hover) !important;
+}}
+{FIREFOX_END}
+'''
+
+
+def firefox_profiles() -> list[Path]:
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+    profile_roots = [config_home / "mozilla/firefox", Path.home() / ".mozilla/firefox"]
+    for root in profile_roots:
+        ini = root / "profiles.ini"
+        if not ini.is_file():
+            continue
+        parser = configparser.ConfigParser(interpolation=None)
+        try:
+            parser.read(ini, encoding="utf-8")
+        except (OSError, configparser.Error):
+            continue
+        preferred: list[str] = []
+        for section in parser.sections():
+            if section.startswith("Install") and parser.get(section, "Locked", fallback="0") == "1":
+                install_default = parser.get(section, "Default", fallback="")
+                if install_default:
+                    preferred.insert(0, install_default)
+        for section in parser.sections():
+            if section.startswith("Profile") and parser.get(section, "Default", fallback="0") == "1":
+                preferred.append(section)
+        for section in parser.sections():
+            if section.startswith("Profile"):
+                preferred.append(section)
+        seen: set[Path] = set()
+        for value in preferred:
+            section = value if value in parser else next(
+                (item for item in parser.sections() if item.startswith("Profile")
+                 and parser.get(item, "Path", fallback="") == value), None)
+            if section is None:
+                continue
+            profile_path = Path(parser.get(section, "Path", fallback=""))
+            if parser.get(section, "IsRelative", fallback="1") == "1":
+                profile_path = root / profile_path
+            profile_path = profile_path.resolve()
+            if profile_path.is_dir() and profile_path not in seen:
+                seen.add(profile_path)
+                return [profile_path]
+    return []
+
+
+def set_user_pref(user_js: Path, name: str, value: str) -> None:
+    try:
+        current = user_js.read_text(encoding="utf-8") if user_js.is_file() else ""
+    except OSError:
+        return
+    line = f'user_pref("{name}", {value});'
+    pattern = re.compile(rf'(?m)^\s*user_pref\("{re.escape(name)}",.*?\);\s*$')
+    updated, count = pattern.subn(line, current)
+    if count == 0:
+        updated = current.rstrip() + ("\n" if current.strip() else "") + line + "\n"
+    if updated != current:
+        atomic_write(user_js, updated)
+
+
+def write_firefox_theme(theme: dict[str, str]) -> None:
+    css = firefox_theme_css(theme)
+    for profile in firefox_profiles():
+        chrome_dir = profile / "chrome"
+        css_path = chrome_dir / "userChrome.css"
+        try:
+            current = css_path.read_text(encoding="utf-8") if css_path.is_file() else ""
+        except OSError:
+            continue
+        block_pattern = re.compile(
+            rf"(?ms)^\s*{re.escape(FIREFOX_BEGIN)}.*?{re.escape(FIREFOX_END)}\s*\n?"
+        )
+        if block_pattern.search(current):
+            updated = block_pattern.sub(css.rstrip() + "\n", current)
+        else:
+            updated = current.rstrip() + ("\n\n" if current.strip() else "") + css
+        atomic_write(css_path, updated)
+        set_user_pref(profile / "user.js", "toolkit.legacyUserProfileCustomizations.stylesheets", "true")
+        set_user_pref(profile / "user.js", "layout.css.prefers-color-scheme.content-override", "0")
+
+
+def telegram_theme_config(theme: dict[str, str]) -> str:
+    p = dark_app_palette(theme)
+    lines = [
+        "// Arch Miku dynamic dark theme. Generated from the current wallpaper palette.",
+        f"windowBg: {p['bg']};", f"windowFg: {p['fg']};",
+        f"windowBgOver: {p['hover']};", f"windowBgActive: {p['accent']};",
+        f"windowFgActive: {p['accent_fg']};", f"windowActiveTextFg: {p['accent']};",
+        f"windowBoldFg: {p['fg']};", f"windowBoldFgOver: {p['fg']};",
+        f"windowSubTextFg: {p['muted']};", f"windowSubTextFgOver: {p['fg']};",
+        f"windowShadowFg: #00000066;", f"windowBorderFg: {p['edge']};",
+        f"windowBackgroundWhite: {p['surface']};",
+        f"windowBackgroundWhiteActive: {p['raised']};",
+        f"windowBackgroundGray: {p['bg']};", f"windowBackgroundGrayDark: {p['surface']};",
+        f"windowBackgroundCheck: {p['accent']};", f"windowBackgroundCheckHover: {p['accent']};",
+        f"windowBackgroundChecked: {p['accent']};", f"windowBackgroundCheckedHover: {p['accent']};",
+        f"windowBackgroundSelected: {p['raised']};", f"windowBackgroundSelectedOver: {p['hover']};",
+        f"activeButtonBg: {p['accent']};", f"activeButtonBgOver: {p['accent']};",
+        f"activeButtonBgRipple: {p['accent']}99;", f"activeButtonFg: {p['accent_fg']};",
+        f"activeButtonFgOver: {p['accent_fg']};", f"activeLineFg: {p['accent']};",
+        f"lightButtonBg: {p['surface']};", f"lightButtonBgOver: {p['hover']};",
+        f"lightButtonFg: {p['accent']};", f"outlineButtonOutlineFg: {p['accent']};",
+        f"menuBg: {p['surface']};", f"menuBgOver: {p['hover']};",
+        f"menuIconFg: {p['muted']};", f"menuIconFgOver: {p['accent']};",
+        f"menuSeparatorFg: {p['edge']};", f"menuFgDisabled: {p['muted']};",
+        f"scrollBarBg: {p['accent']}99;", f"scrollBg: #00000033;",
+        f"placeholderFg: {p['muted']};", f"placeholderFgActive: {p['accent']};",
+        f"inputBorderFg: {p['edge']};", f"filterInputBorderFg: {p['accent']};",
+        f"checkboxFg: {p['accent']};", f"sliderBgInactive: {p['raised']};",
+        f"sliderBgActive: {p['accent']};", f"tooltipBg: {p['raised']};",
+        f"tooltipFg: {p['fg']};", f"tooltipBorderFg: {p['accent']};",
+        f"titleBg: {p['bg']};", f"titleBgActive: {p['bg']};",
+        f"titleFg: {p['muted']};", f"titleFgActive: {p['fg']};",
+        f"trayCounterBg: {p['accent']};", f"trayCounterFg: {p['accent_fg']};",
+        f"boxBg: {p['surface']};", f"boxTextFg: {p['fg']};",
+        f"boxTextFgGood: {p['accent']};", f"boxTitleFg: {p['fg']};",
+        f"boxSearchBg: {p['raised']};", f"boxTitleCloseFg: {p['muted']};",
+        f"contactsBg: {p['surface']};", f"contactsBgOver: {p['hover']};",
+        f"contactsNameFg: {p['fg']};", f"contactsStatusFg: {p['muted']};",
+        f"contactsStatusFgOnline: {p['accent']};",
+        f"dialogsBg: {p['bg']};", f"dialogsBgActive: {p['raised']};",
+        f"dialogsBgOver: {p['hover']};", f"dialogsNameFg: {p['fg']};",
+        f"dialogsNameFgActive: {p['fg']};", f"dialogsDateFg: {p['muted']};",
+        f"dialogsDateFgActive: {p['fg']};", f"dialogsTextFg: {p['muted']};",
+        f"dialogsTextFgActive: {p['fg']};", f"dialogsDraftFg: {p['accent']};",
+        f"dialogsSentIconFg: {p['accent']};", f"dialogsUnreadBg: {p['accent']};",
+        f"dialogsUnreadFg: {p['accent_fg']};", f"topBarBg: {p['bg']};",
+        f"historyTextInFg: {p['fg']};", f"historyTextOutFg: {p['accent_fg']};",
+        f"historyCaptionInFg: {p['fg']};", f"historyCaptionOutFg: {p['accent_fg']};",
+        f"historyComposeAreaBg: {p['surface']};", f"historyComposeAreaFg: {p['fg']};",
+        f"historyComposeIconFg: {p['muted']};", f"historyComposeIconFgOver: {p['accent']};",
+        f"historySendIconFg: {p['accent']};", f"historySendIconFgOver: {p['accent']};",
+        f"msgInBg: {p['raised']};", f"msgInBgSelected: {p['hover']};",
+        f"msgOutBg: {p['accent']};", f"msgOutBgSelected: {p['edge']};",
+        f"msgInDateFg: {p['muted']};", f"msgOutDateFg: {p['accent_fg']};",
+        f"msgInReplyBarColor: {p['accent']};", f"msgOutReplyBarColor: {p['accent_fg']};",
+        f"historyUnreadBarBg: {p['raised']};", f"historyUnreadBarFg: {p['accent']};",
+        f"sideBarBg: {p['bg']};", f"sideBarBgActive: {p['raised']};",
+        f"sideBarTextFg: {p['muted']};", f"sideBarTextFgActive: {p['accent']};",
+        f"sideBarIconFg: {p['muted']};", f"sideBarIconFgActive: {p['accent']};",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def write_app_themes(theme: dict[str, str]) -> None:
+    write_firefox_theme(theme)
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+    telegram_path = config_home / "arch-miku" / "telegram" / "Arch Miku Dynamic.tdesktop-theme"
+    atomic_write(telegram_path, telegram_theme_config(theme))
+
+
+TAUON_THEME_NAME = "Arch Miku Dynamic"
+
+
+def tauon_theme_config(theme: dict[str, str]) -> str:
+    """Render a Tauon .ttheme from the shared wallpaper palette."""
+    bg = rgb(theme["background"])
+    fg = rgb(theme["foreground"])
+    accent = rgb(theme["accent"])
+    muted = rgb(theme["color8"])
+    bright = rgb(theme["color7"])
+
+    def color(value: tuple[int, int, int], alpha: int | None = None) -> str:
+        return ",".join(map(str, value + ((alpha,) if alpha is not None else ())))
+
+    def tint(base: tuple[int, int, int], over: tuple[int, int, int], amount: float) -> tuple[int, int, int]:
+        return tuple(round(a * (1 - amount) + b * amount) for a, b in zip(base, over))
+
+    panel = tint(bg, fg, 0.055)
+    active_bg = tint(bg, accent, 0.16)
+    lines = [
+        "# Generated by Arch Miku Conf from the active wallpaper palette.",
+        "#-Backgrounds-----",
+        f"{color(panel)}        top panel",
+        f"{color(bg)}        tracklist panel",
+        f"{color(panel)}        side panel",
+        f"{color(panel)}        lyrics panel",
+        f"{color(panel)}        bottom panel",
+        f"{color(bg)}        queue panel",
+        f"{color(panel)}        gallery background",
+        f"{color(accent)}        window frame",
+        "#-Playlist-------",
+        f"{color(muted)}        track line",
+        f"{color(muted)}        track time",
+        f"{color(muted)}        track index",
+        f"{color(fg)}        track artist",
+        f"{color(muted)}        album line",
+        f"{color(muted)}        track album",
+        f"{color(accent)}        track playing",
+        f"{color(accent)}        index playing",
+        f"{color(accent)}        artist playing",
+        f"{color(accent)}        album playing",
+        f"{color(accent)}        time playing",
+        f"{color(muted)}        track missing",
+        f"{color(accent)}        fav line",
+        f"{color(panel)}        folder line",
+        f"{color(fg)}        folder title",
+        f"{color(accent, 28)}        playing highlight",
+        f"{color(accent, 38)}        select highlight",
+        f"{color(accent)}        gallery highlight",
+        f"{color(panel)}        column bar background",
+        f"{color(muted)}        tb line",
+        "#-Bottom panel------",
+        f"{color(muted)}        buttons off",
+        f"{color(bright)}        buttons over",
+        f"{color(accent)}        buttons active",
+        f"{color(muted)}        corner button off",
+        f"{color(accent)}        corner button on",
+        f"{color(accent)}        playing time",
+        f"{color(accent)}        seek bar",
+        f"{color(accent)}        volume bar",
+        f"{color(muted, 90)}        seek bg",
+        f"{color(muted, 90)}        volume bg",
+        f"{color(muted)}        scroll bar",
+        f"{color(muted)}        mode off",
+        f"{color(bright)}        mode over",
+        f"{color(accent)}        mode on",
+        f"{color(fg)}        bottom title",
+        "#-Top panel---------",
+        f"{color(accent)}        tab active line",
+        f"{color(fg)}        tab active text",
+        f"{color(muted)}        tab text",
+        f"{color(muted)}        tab line",
+        f"{color(bg)}        tab background",
+        f"{color(active_bg)}        tab over",
+        f"{color(active_bg)}        tab active background",
+        f"{color(accent)}        music vis",
+        "#-Menu-------------",
+        f"{color(bg)}        menu background",
+        f"{color(active_bg)}        menu highlight",
+        f"{color(fg)}        menu text",
+        f"{color(muted)}        menu disable text",
+        f"{color(accent)}        menu icons",
+        f"{color(accent)}        menu border",
+        f"{color(muted)}        menu button normal",
+        f"{color(fg)}        menu button hover",
+        "#-Dialog box---------",
+        f"{color(panel)}        box background",
+        f"{color(muted)}        box border",
+        f"{color(accent)}        box title text",
+        f"{color(fg)}        box text label",
+        f"{color(fg)}        box text normal",
+        f"{color(muted)}        box sub text",
+        f"{color(fg)}        box input text",
+        f"{color(muted)}        box text border",
+        f"{color(fg)}        box button text normal",
+        f"{color(panel)}        box button text highlight",
+        f"{color(active_bg)}        box button background normal",
+        f"{color(accent)}        box button background highlight",
+        f"{color(accent)}        box button border",
+        "#-Window controls-----",
+        f"{color(panel)}        window buttons background",
+        f"{color(active_bg)}        window buttons on",
+        f"{color(muted)}        window buttons icon off",
+        f"{color(fg)}        window buttons icon over",
+        f"{color(accent)}        window button x on",
+        f"{color(muted)}        window button x off",
+        "#-Misc--------------",
+        f"{color(bg)}        playlist background",
+        f"{color(bg)}        artist bio background",
+        f"{color(fg)}        artist bio text",
+        f"{color(bg)}        visualizer bg",
+        f"{color(accent)}        link text",
+        f"{color(accent)}        star line playing",
+        f"{color(panel)}        message box bg",
+        f"{color(fg)}        message box text",
+        f"{color(accent)}        queue drag indicator",
+        f"{color(accent)}        pulse colour",
+        f"{color(panel)}        queue card background",
+        f"{color(muted)}        column grip",
+        f"{color(fg)}        column bar text",
+        f"{color(panel)}        box thumb background",
+        "#-Side panel--------",
+        f"{color(fg)}        title info",
+        f"{color(muted)}        extra info",
+        f"{color(accent)}        art border",
+        f"{color(fg)}        lyrics text",
+        f"{color(accent)}        active lyric",
+        "#-Mini Mode---------",
+        f"{color(bg)}        mini bg",
+        f"{color(accent)}        mini border",
+        f"{color(fg)}        mini text 1",
+        f"{color(muted)}        mini text 2",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def tauon_paths() -> tuple[Path, Path]:
+    data_home = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share")))
+    data_dir = data_home / "TauonMusicBox"
+    return data_dir / "theme" / f"{TAUON_THEME_NAME}.ttheme", data_dir / "tauon.conf"
+
+
+def tauon_pid() -> int | None:
+    # The packaged launcher uses the process name ``tauon`` (``tauonmb`` is
+    # used by older builds). Check both so live theme reload works across builds.
+    for process_name in ("tauon", "tauonmb", "Tauon"):
+        try:
+            result = subprocess.run(["pgrep", "-xo", process_name], capture_output=True, text=True,
+                                    timeout=1, check=False)
+            if result.returncode == 0:
+                return int(result.stdout.strip())
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            continue
+    return None
+
+
+def set_tauon_default() -> None:
+    _theme_path, config_path = tauon_paths()
+    try:
+        current = config_path.read_text(encoding="utf-8") if config_path.is_file() else ""
+    except OSError:
+        return
+    setting = f'theme-name = "{TAUON_THEME_NAME}"'
+    # Tauon reads this key from [ui]. Keep it in that TOML table even if a
+    # fresh/minimal config does not yet contain the section.
+    lines = current.splitlines()
+    ui_start = next((i for i, line in enumerate(lines) if line.strip() == "[ui]"), None)
+    if ui_start is None:
+        lines.extend(([""] if lines else []) + ["[ui]", setting])
+    else:
+        ui_end = next((i for i in range(ui_start + 1, len(lines))
+                       if lines[i].lstrip().startswith("[")), len(lines))
+        theme_line = next((i for i in range(ui_start + 1, ui_end)
+                           if re.match(r"^[ \t]*theme-name[ \t]*=", lines[i])), None)
+        if theme_line is None:
+            lines.insert(ui_end, setting)
+        else:
+            lines[theme_line] = setting
+    updated = "\n".join(lines) + "\n"
+    if updated == current:
+        return
+    atomic_write(config_path, updated)
+    running_pid = tauon_pid()
+    if running_pid is not None:
+        atomic_write(RUNTIME / "tauon-theme-restart-needed", f"{running_pid}\n")
+
+
+def write_tauon_theme(theme: dict[str, str], *, select: bool = False, reload: bool = True) -> None:
+    theme_path, _config_path = tauon_paths()
+    atomic_write(theme_path, tauon_theme_config(theme))
+    if select:
+        set_tauon_default()
+    running_pid = tauon_pid()
+    if running_pid is None or not reload or shutil.which("tauon") is None:
+        return
+    marker = RUNTIME / "tauon-theme-restart-needed"
+    if marker.is_file():
+        try:
+            old_pid = int(marker.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            old_pid = running_pid
+        if running_pid == old_pid:
+            return
+        marker.unlink(missing_ok=True)
+    try:
+        subprocess.run(["tauon", "--reloadtheme"], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=4, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def current_state() -> dict:
     try:
         return json.loads((RUNTIME / "state.json").read_text(encoding="utf-8"))
@@ -391,6 +835,14 @@ def apply_wallpaper(path: Path) -> None:
             except Exception:
                 pass
         raise
+    try:
+        write_tauon_theme(theme, select=True)
+    except OSError as exc:
+        print(f"Could not update Tauon theme: {exc}", file=sys.stderr)
+    try:
+        write_app_themes(theme)
+    except OSError as exc:
+        print(f"Could not update Firefox or Telegram theme: {exc}", file=sys.stderr)
     # Live border colors and app refreshes only happen after wallpaper succeeded.
     try:
         subprocess.run(["hyprctl", "keyword", "general:col.active_border", f"rgba({theme['accent'][1:]}ff)"], timeout=4, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -597,7 +1049,10 @@ def main() -> int:
             with runtime_lock():
                 apply_wallpaper(restore_wallpaper())
         elif args.command == "init":
-            pass
+            image = restore_wallpaper()
+            theme = load_theme(image)
+            write_tauon_theme(theme, select=True, reload=False)
+            write_app_themes(theme)
         elif args.command == "import-theme":
             print(import_theme(args.file.resolve()))
         else:

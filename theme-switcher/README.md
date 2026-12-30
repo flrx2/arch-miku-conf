@@ -1,6 +1,6 @@
 # Wallpaper and Theme Switcher
 
-Theme Switcher is the shared color engine for Arch Miku Conf. It picks wallpapers from `walapper/`, extracts a readable palette, and applies it to Kitty, Waybar, Wofi, Rofi, Hyprland borders, and RiceKit.
+Theme Switcher is the shared color engine for Arch Miku Conf. It picks wallpapers from `walapper/`, extracts a readable palette, and applies it to Kitty, Waybar, Wofi, Rofi, Tauon, Firefox, Telegram Desktop, Hyprland borders, and RiceKit. Firefox and Telegram keep dark surfaces while using the wallpaper's accent color.
 
 ## Shortcuts
 
@@ -9,7 +9,9 @@ Theme Switcher is the shared color engine for Arch Miku Conf. It picks wallpaper
 
 ## First run
 
-`./install.sh` installs the runtime dependencies and creates an initial palette without needing an active Wayland session. On the next Hyprland login, the switcher restores the saved wallpaper or uses the first supported image.
+`./install.sh` installs the runtime dependencies, creates an initial palette and selects the generated `Arch Miku Dynamic` Tauon theme without needing an active Wayland session. On the next Hyprland login, the switcher restores the saved wallpaper or uses the first supported image, updates the app themes, then starts Tauon. Later wallpaper changes reload Tauon and rewrite the Firefox and Telegram theme files.
+
+Firefox uses a generated `userChrome.css` block in its default profile and prefers dark website styles. Restart Firefox after the first setup; later palettes are picked up the next time Firefox starts. Telegram's generated theme is at `~/.config/arch-miku/telegram/Arch Miku Dynamic.tdesktop-theme`. In Telegram, import it once with **Settings → Chat Settings → Choose from file**. Telegram reloads a theme selected this way on launch, so later wallpaper palette changes are picked up when Telegram starts.
 
 ## Wallpapers and Kitty themes
 

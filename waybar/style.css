@@ -1,7 +1,7 @@
 @import url("@DOTFILES_DIR@/.wallpaper-theme/palette.css");
 
 * {
-    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-family: "Coiny Cyrillic";
     font-size: 13px;
     border: none;
     min-height: 0;
@@ -76,7 +76,7 @@ window#waybar.empty #window {
 #memory,
 #network,
 #custom-bluetooth,
-#cpu,
+#custom-cpu_combined,
 #custom-gpu_combined,
 #language,
 #custom-audio-switch,
@@ -131,7 +131,7 @@ window#waybar.empty #window {
 
 /* CPU / GPU */
 
-#cpu {
+#custom-cpu_combined {
     color: @theme_fg;
 }
 
