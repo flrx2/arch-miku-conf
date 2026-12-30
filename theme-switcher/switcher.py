@@ -1004,6 +1004,7 @@ def open_picker() -> None:
         control_row.append(enabled_label)
         control_row.append(enabled_switch)
         controls.append(control_row)
+
         audio_status = Gtk.Label(label="Аудио: проверяю источник…", xalign=0, wrap=True)
         audio_status.add_css_class("subtitle")
         controls.append(audio_status)

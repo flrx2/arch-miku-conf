@@ -7,6 +7,7 @@ RiceKit is the audio and music part of Arch Miku Conf. It provides two compact G
 - **Super + A:** output and input selectors, master mute and volume, application volume, Bluetooth status, and automatic Bluetooth/wired output switching.
 - **Alt + X:** Tauon MPRIS controls, cover art, title and artist, elapsed and total time, seek slider, previous, play/pause, and next.
 - **Wallpaper picker controls:** turn the bottom-edge pixel visualizer on or off. It uses the bundled Kwybars Wayland renderer, takes a contrasting color from the active wallpaper palette, and covers about one third of the screen height.
+- **Desktop companion:** a small pixel Miku stays in the bottom-right corner with her hair tinted to the wallpaper accent. A track cover and title briefly appear above her when Tauon changes tracks.
 
 The audio popover is started hidden with the Hyprland session and keeps its device list warm. Both popovers load the generated wallpaper palette and update their styling when it changes. Tauon uses the matching generated theme file too.
 

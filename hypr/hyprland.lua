@@ -24,7 +24,7 @@ local fileManager = "thunar"
 local menu        = "wofi"
 local cursor      = "hyprctl setcursor miku-cursor-linux 24"
 local themeScript = "@DOTFILES_DIR@/theme-switcher/switcher.py"
-local visualizerScript = "@DOTFILES_DIR@/RiceKit/visualizer.py"
+local companionScript = "@DOTFILES_DIR@/RiceKit/companion.py"
 
 
 -------------------
@@ -37,7 +37,7 @@ local visualizerScript = "@DOTFILES_DIR@/RiceKit/visualizer.py"
 hl.on("hyprland.start", function()
     hl.exec_cmd(cursor .. " & (pgrep -x awww-daemon >/dev/null || awww-daemon) & udiskie --automount")
     hl.exec_cmd("python3 " .. themeScript .. " restore")
-    hl.exec_cmd("python3 " .. visualizerScript .. " restore")
+    hl.exec_cmd("python3 " .. companionScript .. " &")
     hl.exec_cmd("flock -n \"$XDG_RUNTIME_DIR/tauon-autostart.lock\" -c 'pgrep -x tauonmb >/dev/null || exec tauon --tray' &")
     local ricekitAudio = "@DOTFILES_DIR@/RiceKit/modules/audio/auto-switch.py"
     hl.exec_cmd("flock -n \"$XDG_RUNTIME_DIR/ricekit-audio.lock\" -c 'exec python3 " .. ricekitAudio .. "' &")

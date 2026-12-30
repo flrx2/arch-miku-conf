@@ -130,16 +130,18 @@ segment_length = 11
 segment_gap = 4
 bar_corner_radius = 0
 framerate = 60
-color_mode = "solid"
+color_mode = "gradient"
+gradient_direction = "vertical"
 color_rgba = "rgba({red}, {green}, {blue}, 0.80)"
+color2_rgba = "rgba({red}, {green}, {blue}, 0.60)"
 
 [activity]
 threshold = 0.012
 activate_delay_ms = 100
-deactivate_delay_ms = 1600
+deactivate_delay_ms = 0
 
 [audio]
-sensitivity = 1.6
+sensitivity = 1.0
 auto_sensitivity = true
 smoothing = 0.68
 '''
