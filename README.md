@@ -2,15 +2,128 @@
 
 ![Arch Miku Conf — Hyprland desktop rice](docs/assets/QWER.png)
 
-**A personal Arch Linux desktop built around Hyprland, wallpaper-driven colors, and compact audio widgets.**
+**Персональный рабочий стол Arch Linux на Hyprland с палитрой от обоев и аудиовиджетами.**
 
-[Features](#features) · [Install](#install) · [Key bindings](#key-bindings) · [Configuration](#configuration)
+[Русский](#на-русском) · [English](#in-english)
 
 ![Arch Linux](https://img.shields.io/badge/Arch_Linux-supported-1793D1?style=flat-square&logo=archlinux&logoColor=white)
 ![Hyprland](https://img.shields.io/badge/Hyprland-Lua_config-58E1FF?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-3-3776AB?style=flat-square&logo=python&logoColor=white)
 
 </div>
+
+## На русском
+
+Arch Miku Conf — rice для Hyprland со своим переключателем обоев, генератором общей палитры, Waybar и GTK-виджетами. При смене обоев палитра обновляется в терминале, панелях, лаунчерах, виджетах, рамках окон и поддерживаемых приложениях.
+
+Установщик рассчитан на **Arch Linux x86_64** с Hyprland. Он устанавливает пакеты через `pacman`, разворачивает конфиги в `~/.config`, ставит тему курсора и сохраняет резервные копии перед заменой существующих файлов.
+
+### Возможности
+
+- **Обои и цвета:** выбор обоев или случайная смена. Читаемая палитра применяется к Kitty, Waybar, Wofi, Rofi, рамкам Hyprland и RiceKit.
+- **Темы приложений:** Tauon, Firefox и Telegram используют общую палитру. Интерфейс Firefox и сайты получают тёмное оформление; у Telegram тёмная основа и акцент от обоев.
+- **Waybar:** рабочие столы, часы, аудио, сеть, датчики системы и опциональная статистика NVIDIA GPU.
+- **Аудиовиджет RiceKit:** выбор устройств ввода и вывода, общая и приложенческая громкость, mute, Bluetooth и автоматическое переключение Bluetooth ↔ проводной выход.
+- **Музыкальный виджет RiceKit:** управление Tauon, обложка и информация о треке, прошедшее и полное время, перемотка.
+- **Hyprland:** Lua-конфиг для рабочих столов, окон, запуска приложений, медиаклавиш, яркости, скриншотов и старта сессии.
+- **Терминал и меню:** Kitty с динамической палитрой, Wofi для запуска приложений и Rofi для Wi-Fi.
+- **Необязательная Git-синхронизация:** пользовательский systemd-таймер может раз в час коммитить и отправлять выбранные конфиги в `origin`.
+
+### Установка
+
+Клонируй репозиторий в `~/dotfiles`, запусти установщик и подтверди установку пакетов:
+
+```bash
+git clone https://github.com/flrx2/arch-miku-conf.git ~/dotfiles
+cd ~/dotfiles
+./install.sh
+```
+
+Установщик запускает `pacman -Syu`, ставит основные зависимости и доступные дополнительные приложения, затем разворачивает конфиги. После установки выбери сессию **Hyprland** на экране входа и войди в систему. Начальная палитра создаётся при установке, а сохранённые обои восстанавливаются при запуске Hyprland.
+
+Параметры установщика:
+
+```bash
+./install.sh --skip-packages   # развернуть конфиги без установки пакетов
+./install.sh --yes             # пропустить подтверждения установщика и pacman
+./install.sh --enable-sync     # включить необязательный почасовой Git sync
+```
+
+Для `--enable-sync` нужна настроенная Git-аутентификация для `origin`. По умолчанию таймер выключен. После `git pull` запусти `./install.sh` ещё раз, чтобы развернуть обновления.
+
+### Зависимости
+
+Основные пакеты ставятся из подключённых репозиториев Arch: Hyprland, Waybar, Kitty, Thunar, Wofi, Rofi, Python и GTK bindings, GTK Layer Shell, PipeWire, WirePlumber, Playerctl, BlueZ, `awww`, Hyprshot, управление яркостью, порталы и Nerd Fonts.
+
+Также устанавливаются доступные пакеты Firefox, Telegram, Discord, Steam, OBS Studio и Tauon. Steam пропускается, если не включён `multilib`. Unity Hub и Ren'Py можно установить отдельно.
+
+### Горячие клавиши
+
+| Клавиши | Действие |
+| --- | --- |
+| `Super + Tab` | Открыть выбор обоев |
+| `Super + Caps Lock` | Случайно сменить обои и обновить палитру |
+| `Super + A` | Открыть аудиоустройства и управление громкостью |
+| `Alt + X` | Открыть музыкальный виджет Tauon |
+| `Super + T` | Обновить палитру и запустить Telegram |
+| `Alt + S` | Запустить Tauon |
+| `Super + Q` / `E` / `R` | Kitty / Thunar / Wofi |
+| `Super + Z` / `X` / `D` / `O` | Firefox / Steam / Discord / OBS |
+| `Super + 1–0` | Переключить рабочие столы 1–10 |
+| `Super + Shift + 1–0` | Переместить окно на рабочие столы 1–10 |
+| `Super + S` / `Super + W` | Открыть или скрыть спецпространство Spotify / work |
+| `Print` | Выбрать область скриншота |
+| `Shift + F1` / `F2` | Выключить компьютер / перезагрузить |
+
+Медиаклавиши управляют воспроизведением и громкостью, клавиши яркости регулируют экран. Остальные бинды находятся в [`hypr/hyprland.lua`](hypr/hyprland.lua).
+
+### Настройка тем приложений
+
+Переключатель генерирует темы при смене обоев и при восстановлении сессии Hyprland.
+
+- **Tauon:** тема `Arch Miku Dynamic` выбирается автоматически.
+- **Firefox:** генерируется тёмный `userChrome.css` в профиле Firefox по умолчанию. После первой установки перезапусти браузер. Для сайтов включается предпочтение тёмной схемы.
+- **Telegram:** файл темы создаётся в `~/.config/arch-miku/telegram/Arch Miku Dynamic.tdesktop-theme`. Один раз импортируй его через **Settings → Chat Settings → Choose from file**. Хоткей `Super + T` обновляет файл из текущей палитры перед запуском Telegram.
+
+Сгенерированные файлы лежат в пользовательских каталогах настроек. В репозитории находится генератор, поэтому после клонирования их можно создать заново из палитры обоев.
+
+### Структура репозитория
+
+| Путь | Содержимое |
+| --- | --- |
+| [`hypr/`](hypr/) | Lua-конфиг Hyprland, рабочие столы и команды запуска |
+| [`waybar/`](waybar/) | Раскладка, стили и модули состояния системы |
+| [`theme-switcher/`](theme-switcher/) | Выбор обоев и генератор общей палитры |
+| [`RiceKit/`](RiceKit/) | GTK-виджеты аудио и Tauon, автоматическое переключение выхода |
+| [`kitty/`](kitty/) | Конфиг терминала и подключение палитры |
+| [`wofi/`](wofi/) и [`rofi/`](rofi/) | Лаунчер приложений и Wi-Fi меню |
+| [`walapper/`](walapper/) | Обои для переключателя тем |
+| [`systemd/`](systemd/) | Необязательные сервис и таймер Git-синхронизации |
+| [`install.sh`](install.sh) | Установка пакетов и развёртывание конфигов |
+
+### Дополнительная настройка
+
+- Добавь PNG, JPG, JPEG, WebP, BMP или GIF в `walapper/`.
+- Параметры монитора можно задать в `hypr/hyprland.lua`; по умолчанию используются обнаруженные Hyprland настройки дисплея.
+- Wi-Fi меню использует `nmcli` и требует NetworkManager.
+- Статус NVIDIA GPU отображается при наличии `nvidia-smi`.
+- Профили Bluetooth-аудио используют BlueZ, PipeWire и WirePlumber.
+
+Подробнее: [руководство Theme Switcher](theme-switcher/README.md) и [руководство RiceKit](RiceKit/README.md).
+
+### Удаление
+
+Останови сессию Hyprland, удали развёрнутые конфиги из `~/.config` и тему курсора из `~/.local/share/icons/miku-cursor-linux`. Если включал Git sync, сначала отключи таймер:
+
+```bash
+systemctl --user disable --now dotfiles-sync.timer
+```
+
+Резервные копии `.bak.*` можно восстановить вручную. Установщик не удаляет пакеты, потому что они могут быть нужны другим приложениям.
+
+---
+
+## In English
 
 ## Overview
 
