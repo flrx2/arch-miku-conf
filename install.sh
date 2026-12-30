@@ -140,6 +140,7 @@ PY
 install_rendered "$ROOT/hypr/hyprland.lua" "$CONFIG_HOME/hypr/hyprland.lua"
 install_rendered "$ROOT/hypr/work.lua" "$CONFIG_HOME/hypr/work.lua"
 install_rendered "$ROOT/hypr/scripts/work.sh" "$CONFIG_HOME/hypr/scripts/work.sh"
+install_rendered "$ROOT/fastfetch/config.jsonc" "$CONFIG_HOME/fastfetch/config.jsonc"
 install_rendered "$ROOT/kitty/kitty.conf" "$CONFIG_HOME/kitty/kitty.conf"
 install_rendered "$ROOT/waybar/config.jsonc" "$CONFIG_HOME/waybar/config.jsonc"
 install_rendered "$ROOT/waybar/style.css" "$CONFIG_HOME/waybar/style.css"

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import colorsys
 import configparser
 import fcntl
 import hashlib
@@ -25,6 +26,11 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG = json.loads((Path(__file__).with_name("config.json")).read_text(encoding="utf-8"))
 RUNTIME = ROOT / CONFIG.get("runtime_dir", ".wallpaper-theme")
 WALLPAPERS = ROOT / CONFIG["wallpaper_dir"]
+FASTFETCH_LOGO = RUNTIME / "fastfetch-logo.png"
+FASTFETCH_ASCII = RUNTIME / "fastfetch-logo.txt"
+FASTFETCH_SESSIONS = RUNTIME / "fastfetch-sessions"
+CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+FASTFETCH_CONFIG = CONFIG_HOME / "fastfetch" / "config.jsonc"
 EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 
 
@@ -36,6 +42,157 @@ def atomic_write(path: Path, content: str) -> None:
         os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def pixel_art(wallpaper: Path) -> Image.Image:
+    """Turn a wallpaper detail into a compact, deliberately chunky logo."""
+    with Image.open(wallpaper) as source:
+        image = ImageOps.exif_transpose(source).convert("RGB")
+        image.thumbnail((512, 512), Image.Resampling.LANCZOS)
+    sample = image.copy()
+    sample.thumbnail((128, 128), Image.Resampling.BOX)
+    content = []
+    for y in range(sample.height):
+        for x in range(sample.width):
+            red, green, blue = sample.getpixel((x, y))
+            if max(red, green, blue) >= 76 or max(red, green, blue) - min(red, green, blue) >= 26:
+                content.append((x, y))
+    if len(content) >= sample.width * sample.height * 0.008:
+        left = min(x for x, _ in content); right = max(x for x, _ in content)
+        top = min(y for _, y in content); bottom = max(y for _, y in content)
+        box_width, box_height = right - left + 1, bottom - top + 1
+        if box_width * box_height < sample.width * sample.height * 0.70:
+            scale_x = image.width / sample.width
+            scale_y = image.height / sample.height
+            center_x = (left + right + 1) * 0.5 * scale_x
+            center_y = (top + bottom + 1) * 0.5 * scale_y
+            side = min(max(image.size), max(box_width * scale_x, box_height * scale_y) * 1.35)
+            x0 = max(0, min(image.width - side, center_x - side * 0.5))
+            y0 = max(0, min(image.height - side, center_y - side * 0.5))
+            image = image.crop((int(x0), int(y0), int(x0 + side), int(y0 + side)))
+    image = ImageOps.fit(image, (72, 72), method=Image.Resampling.BOX, centering=(0.5, 0.5))
+    image = image.quantize(colors=28, method=Image.Quantize.MEDIANCUT,
+                           dither=Image.Dither.NONE).convert("RGB")
+    image = image.resize((216, 216), Image.Resampling.NEAREST)
+    return image
+
+
+def miku_logo(asset: Path, accent: str) -> Image.Image:
+    with Image.open(asset) as source:
+        image = ImageOps.contain(source.convert("RGBA"), (184, 184), Image.Resampling.NEAREST)
+    r, g, b = rgb(accent)
+    hue, saturation, value = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+    recolored = []
+    for red, green, blue, alpha in image.getdata():
+        old_h, old_s, old_v = colorsys.rgb_to_hsv(red / 255, green / 255, blue / 255)
+        if alpha and old_s > 0.32 and old_v > 0.22 and (green > red * 1.12 or blue > red * 1.18):
+            nr, ng, nb = colorsys.hsv_to_rgb(hue, max(0.48, saturation), old_v * 0.92 + value * 0.08)
+            recolored.append((round(nr * 255), round(ng * 255), round(nb * 255), alpha))
+        else:
+            recolored.append((red, green, blue, alpha))
+    image.putdata(recolored)
+    canvas = Image.new("RGBA", (216, 216), (0, 0, 0, 0))
+    canvas.alpha_composite(image, ((216 - image.width) // 2, (216 - image.height) // 2))
+    return canvas
+
+
+def image_logo(asset: Path) -> Image.Image:
+    """Fit a supplied pixel-art asset into Fastfetch's transparent logo canvas."""
+    with Image.open(asset) as source:
+        image = ImageOps.contain(source.convert("RGBA"), (216, 216), Image.Resampling.NEAREST)
+    canvas = Image.new("RGBA", (216, 216), (0, 0, 0, 0))
+    canvas.alpha_composite(image, ((216 - image.width) // 2, (216 - image.height) // 2))
+    return canvas
+
+
+def ascii_heart() -> str:
+    """Build a centered, fully filled heart sized for the Fastfetch logo column."""
+    rows: list[str] = []
+    texture = "@%#*+=-:"
+    paired_lobes = [(12, 4), (15, 3), (18, 2), (21, 1)]
+    for row, (lobe_width, gap) in enumerate(paired_lobes):
+        left = "".join(texture[(column + row * 2) % len(texture)] for column in range(lobe_width))
+        right = "".join(texture[(column + row * 2 + 3) % len(texture)] for column in range(lobe_width))
+        rows.append((left + " " * gap + right).center(48))
+    for row, width in enumerate((44, 47, 48, 48, 47, 45, 42, 38, 34, 30, 26, 22, 18, 14, 10, 7, 4, 2, 1), start=4):
+        fill = "".join(texture[(column + row * 2) % len(texture)] for column in range(width))
+        rows.append(fill.center(48))
+    return "\n".join(rows) + "\n"
+
+
+def refresh_fastfetch_shells() -> None:
+    """Ask registered interactive Fish shells to redraw only at an empty prompt."""
+    if not FASTFETCH_SESSIONS.is_dir():
+        return
+    own_uid = os.getuid()
+    for marker in FASTFETCH_SESSIONS.iterdir():
+        try:
+            pid = int(marker.name)
+            status = Path(f"/proc/{pid}/status").read_text(encoding="utf-8")
+            comm = Path(f"/proc/{pid}/comm").read_text(encoding="utf-8").strip()
+            uid_line = next(line for line in status.splitlines() if line.startswith("Uid:"))
+            process_uid = int(uid_line.split()[1])
+            if process_uid != own_uid or comm != "fish":
+                marker.unlink(missing_ok=True)
+                continue
+            os.kill(pid, signal.SIGUSR1)
+        except (ValueError, OSError, StopIteration):
+            marker.unlink(missing_ok=True)
+
+
+def update_fastfetch_config(kind: str, source: str) -> None:
+    if not FASTFETCH_CONFIG.is_file():
+        return
+    config = FASTFETCH_CONFIG.read_text(encoding="utf-8")
+    logo_start = config.find('"logo"')
+    if logo_start < 0:
+        return
+    logo_end = config.find('"modules"', logo_start)
+    if logo_end < 0:
+        logo_end = len(config)
+    logo = config[logo_start:logo_end]
+    logo, count_type = re.subn(r'("type"\s*:\s*)"[^"]+"', rf'\1"{kind}"', logo, count=1)
+    logo, count_source = re.subn(r'("source"\s*:\s*)"[^"]+"', lambda m: m.group(1) + json.dumps(source), logo, count=1)
+    logo, count_width = re.subn(r'("width"\s*:\s*)\d+', r'\g<1>50', logo, count=1)
+    if count_type and count_source and count_width:
+        atomic_write(FASTFETCH_CONFIG, config[:logo_start] + logo + config[logo_end:])
+
+
+def write_fastfetch_logo(wallpaper: Path, accent: str) -> None:
+    """Choose a compact Fastfetch logo that matches the selected wallpaper."""
+    stem = wallpaper.stem.casefold()
+    kind, source = "kitty-direct", str(FASTFETCH_LOGO)
+    if "arch" in stem:
+        kind, source = "builtin", "arch"
+    elif stem == "mi":
+        FASTFETCH_ASCII.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(FASTFETCH_ASCII, ascii_heart())
+        kind, source = "file-raw", str(FASTFETCH_ASCII)
+    elif "miku" in stem:
+        asset = ROOT / "fastfetch/logos/miku.png"
+        image = miku_logo(asset, accent) if asset.is_file() else image_logo(ROOT / "RiceKit/assets/companion/miku.png")
+    elif "hollow" in stem:
+        kind, source = "file-raw", str(ROOT / "fastfetch/logos/hollow-knight.txt")
+    elif "isaac" in stem or "isaak" in stem:
+        kind, source = "file-raw", str(ROOT / "fastfetch/logos/isaac.txt")
+    elif "one piese" in stem or "one piece" in stem:
+        kind, source = "file-raw", str(ROOT / "fastfetch/logos/one-piece.txt")
+    elif "silksong" in stem:
+        kind, source = "file-raw", str(ROOT / "fastfetch/logos/silksong.txt")
+    elif "psyho" in stem or "psycho" in stem:
+        image = image_logo(ROOT / "fastfetch/logos/psyho.jpg")
+    else:
+        image = pixel_art(wallpaper)
+    if kind == "kitty-direct":
+        FASTFETCH_LOGO.parent.mkdir(parents=True, exist_ok=True)
+        temp = FASTFETCH_LOGO.with_name(f"{FASTFETCH_LOGO.name}.tmp-{os.getpid()}.png")
+        try:
+            image.save(temp, format="PNG", optimize=True)
+            os.replace(temp, FASTFETCH_LOGO)
+        finally:
+            temp.unlink(missing_ok=True)
+    update_fastfetch_config(kind, source)
+    refresh_fastfetch_shells()
 
 
 @contextmanager
@@ -864,6 +1021,10 @@ def apply_wallpaper(path: Path) -> None:
         write_app_themes(theme)
     except OSError as exc:
         print(f"Could not update Firefox or Telegram theme: {exc}", file=sys.stderr)
+    try:
+        write_fastfetch_logo(path, theme["accent"])
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        print(f"Could not update Fastfetch wallpaper logo: {exc}", file=sys.stderr)
     # Live border colors and app refreshes only happen after wallpaper succeeded.
     try:
         subprocess.run(["hyprctl", "keyword", "general:col.active_border", f"rgba({theme['accent'][1:]}ff)"], timeout=4, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

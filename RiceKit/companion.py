@@ -2,6 +2,7 @@
 """Small pixel Miku and brief track-change cover for the Hyprland desktop."""
 from __future__ import annotations
 
+import colorsys
 import hashlib
 import os
 import re
@@ -20,11 +21,12 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Pango', '1.0')
 gi.require_version('GtkLayerShell', '0.1')
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, GtkLayerShell, Pango
-from PIL import Image, ImageDraw
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 PALETTE = ROOT.parent / '.wallpaper-theme' / 'palette.css'
 CACHE = Path(os.environ.get('XDG_CACHE_HOME', str(Path.home() / '.cache'))) / 'ricekit' / 'companion'
+SPRITE = ROOT / 'assets' / 'companion' / 'miku.png'
 SEPARATOR = '\x1f'
 
 
@@ -46,29 +48,28 @@ def theme_accent():
 
 
 def make_miku(accent):
+    if not SPRITE.is_file():
+        return None
     CACHE.mkdir(parents=True, exist_ok=True)
-    path = CACHE / 'miku.png'
-    rgb = tuple(int(accent[i:i + 2], 16) for i in (1, 3, 5))
-    image = Image.new('RGBA', (32, 40), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    dark = (28, 35, 52, 255)
-    skin = (247, 209, 190, 255)
-    white = (235, 240, 244, 255)
-    shade = tuple(round(channel * .72) for channel in rgb) + (255,)
-    # Twin tails, hair, headphones, face and a compact tie: all hard pixel edges.
-    draw.polygon([(7, 8), (2, 5), (1, 10), (3, 20), (7, 27), (10, 25), (8, 17)], fill=rgb)
-    draw.polygon([(24, 8), (29, 5), (31, 10), (29, 21), (25, 27), (22, 25), (24, 17)], fill=rgb)
-    draw.rectangle((5, 7, 8, 13), fill=dark); draw.rectangle((24, 7, 27, 13), fill=dark)
-    draw.rectangle((9, 6, 22, 22), fill=skin)
-    draw.rectangle((8, 5, 23, 10), fill=rgb)
-    draw.polygon([(8, 9), (13, 8), (15, 13), (12, 12), (10, 15)], fill=rgb)
-    draw.polygon([(23, 9), (18, 8), (16, 13), (19, 12), (22, 15)], fill=shade)
-    draw.rectangle((12, 14, 13, 16), fill=dark); draw.rectangle((19, 14, 20, 16), fill=dark)
-    draw.rectangle((13, 19, 19, 20), fill=(198, 139, 138, 255))
-    draw.polygon([(10, 22), (21, 22), (25, 27), (24, 37), (7, 37), (6, 27)], fill=white)
-    draw.polygon([(14, 23), (18, 23), (19, 32), (16, 35), (13, 32)], fill=rgb)
-    draw.rectangle((5, 27, 8, 34), fill=dark); draw.rectangle((23, 27, 26, 34), fill=dark)
-    image.resize((128, 160), Image.Resampling.NEAREST).save(path)
+    path = CACHE / f"miku-{accent.lstrip('#').lower()}.png"
+    if path.exists():
+        return str(path)
+    target_hue, target_saturation, target_value = colorsys.rgb_to_hsv(
+        *(int(accent[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+    image = Image.open(SPRITE).convert('RGBA')
+    pixels = []
+    for red, green, blue, alpha in image.getdata():
+        hue, saturation, value = colorsys.rgb_to_hsv(red / 255, green / 255, blue / 255)
+        if alpha and 0.42 <= hue <= 0.60 and saturation > 0.28:
+            # Keep the artist's pixel shading while shifting the turquoise hair to the wallpaper accent.
+            hue = target_hue
+            saturation = min(0.95, max(0.35, saturation * max(0.65, target_saturation)))
+            value = min(1.0, value * (0.72 + 0.28 * target_value))
+            red, green, blue = (round(channel * 255) for channel in
+                                colorsys.hsv_to_rgb(hue, saturation, value))
+        pixels.append((red, green, blue, alpha))
+    image.putdata(pixels)
+    image.save(path)
     return str(path)
 
 
@@ -80,28 +81,19 @@ class Companion(Gtk.Application):
         self.last_accent = None
         self.current_art = ''
         self.card_token = 0
+        self.card_transition = 0
+        self.palette_transition = 0
 
     def do_activate(self):
-        self.window = Gtk.ApplicationWindow(application=self, title='Miku Companion')
-        self.window.set_decorated(False)
-        self.window.set_resizable(False)
-        self.window.set_accept_focus(False)
-        self.window.set_app_paintable(True)
-        screen = Gdk.Screen.get_default()
-        if screen.get_rgba_visual():
-            self.window.set_visual(screen.get_rgba_visual())
-        GtkLayerShell.init_for_window(self.window)
-        GtkLayerShell.set_namespace(self.window, 'miku-companion')
-        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.TOP)
-        for edge in (GtkLayerShell.Edge.RIGHT, GtkLayerShell.Edge.BOTTOM):
-            GtkLayerShell.set_anchor(self.window, edge, True)
-        GtkLayerShell.set_margin(self.window, GtkLayerShell.Edge.RIGHT, 16)
-        GtkLayerShell.set_margin(self.window, GtkLayerShell.Edge.BOTTOM, 14)
-        GtkLayerShell.set_exclusive_zone(self.window, -1)
-        GtkLayerShell.set_keyboard_mode(self.window, GtkLayerShell.KeyboardMode.NONE)
+        self.miku_window = self.make_layer_window('miku-companion', GtkLayerShell.Layer.BOTTOM, 14)
+        self.miku_overlay = Gtk.Overlay()
+        self.miku_front = Gtk.Image()
+        self.miku_back = Gtk.Image()
+        self.miku_overlay.add(self.miku_front)
+        self.miku_overlay.add_overlay(self.miku_back)
+        self.miku_window.add(self.miku_overlay)
 
-        self.stack = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        self.stack.set_halign(Gtk.Align.END)
+        self.window = self.make_layer_window('miku-track-card', GtkLayerShell.Layer.TOP, 172)
         self.card = Gtk.Box(spacing=9)
         self.card.set_name('track-card')
         self.card.set_margin_start(5); self.card.set_margin_end(8)
@@ -120,20 +112,38 @@ class Companion(Gtk.Application):
         info.pack_start(self.title, False, False, 0)
         info.pack_start(self.artist, False, False, 0)
         self.card.pack_start(info, False, False, 0)
-        self.card.set_no_show_all(True)
-        self.stack.pack_start(self.card, False, False, 0)
-        self.miku = Gtk.Image()
-        self.stack.pack_start(self.miku, False, False, 0)
-        self.window.add(self.stack)
+        self.window.add(self.card)
         self.provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), self.provider,
                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.update_palette()
+        self.miku_window.show_all()
+        self.miku_window.get_window().input_shape_combine_region(cairo.Region(), 0, 0)
         self.window.show_all()
         self.window.get_window().input_shape_combine_region(cairo.Region(), 0, 0)
-        self.card.hide()
+        self.window.hide()
         GLib.timeout_add(1500, self.check_palette)
         threading.Thread(target=self.watch_tracks, daemon=True).start()
+
+    def make_layer_window(self, namespace, layer, bottom_margin):
+        window = Gtk.ApplicationWindow(application=self, title=namespace)
+        window.set_decorated(False)
+        window.set_resizable(False)
+        window.set_accept_focus(False)
+        window.set_app_paintable(True)
+        screen = Gdk.Screen.get_default()
+        if screen.get_rgba_visual():
+            window.set_visual(screen.get_rgba_visual())
+        GtkLayerShell.init_for_window(window)
+        GtkLayerShell.set_namespace(window, namespace)
+        GtkLayerShell.set_layer(window, layer)
+        for edge in (GtkLayerShell.Edge.RIGHT, GtkLayerShell.Edge.BOTTOM):
+            GtkLayerShell.set_anchor(window, edge, True)
+        GtkLayerShell.set_margin(window, GtkLayerShell.Edge.RIGHT, 16)
+        GtkLayerShell.set_margin(window, GtkLayerShell.Edge.BOTTOM, bottom_margin)
+        GtkLayerShell.set_exclusive_zone(window, -1)
+        GtkLayerShell.set_keyboard_mode(window, GtkLayerShell.KeyboardMode.NONE)
+        return window
 
     def update_palette(self):
         accent = theme_accent()
@@ -141,12 +151,44 @@ class Companion(Gtk.Application):
             return
         self.last_accent = accent
         sprite = make_miku(accent)
-        self.miku.set_from_file(sprite)
+        if sprite:
+            self.transition_miku(sprite)
         self.provider.load_from_data((f'''
             window {{ background: transparent; }}
-            #track-card {{ background: rgba(23, 19, 30, 0.94); border-left: 2px solid {accent}; padding: 6px; color: #eeeaf2; }}
+            #track-card {{ background: rgba(23, 19, 30, 0.82); border-left: 2px solid {accent}; padding: 6px; color: #eeeaf2; }}
             #track-card .subtle {{ color: rgba(238, 234, 242, 0.66); font-size: 11px; }}
         ''').encode())
+
+    def transition_miku(self, sprite):
+        if not self.miku_front.get_storage_type():
+            self.miku_front.set_from_file(sprite)
+            self.miku_front.set_opacity(0.76)
+            self.miku_back.set_opacity(0.0)
+            return
+        if self.palette_transition:
+            GLib.source_remove(self.palette_transition)
+        if self.miku_back.get_opacity() > self.miku_front.get_opacity():
+            self.miku_front, self.miku_back = self.miku_back, self.miku_front
+        self.miku_back.set_from_file(sprite)
+        self.miku_front.set_opacity(0.76)
+        self.miku_back.set_opacity(0.0)
+        started = time.monotonic()
+        duration = 0.9
+
+        def frame():
+            progress = min(1.0, (time.monotonic() - started) / duration)
+            self.miku_front.set_opacity(0.76 * (1.0 - progress))
+            self.miku_back.set_opacity(0.76 * progress)
+            if progress < 1.0:
+                return GLib.SOURCE_CONTINUE
+            old_front = self.miku_front
+            self.miku_front, self.miku_back = self.miku_back, old_front
+            self.miku_front.set_opacity(0.76)
+            self.miku_back.set_opacity(0.0)
+            self.palette_transition = 0
+            return GLib.SOURCE_REMOVE
+
+        self.palette_transition = GLib.timeout_add(16, frame)
 
     def check_palette(self):
         self.update_palette()
@@ -180,18 +222,46 @@ class Companion(Gtk.Application):
         if art:
             self.load_cover(art)
         else:
-            self.cover.set_from_file(make_miku(self.last_accent or '#66cdf5'))
+            sprite = make_miku(self.last_accent or '#66cdf5')
+            if sprite:
+                self.cover.set_from_file(sprite)
+            else:
+                self.cover.clear()
         if announce:
             self.card_token += 1
             token = self.card_token
             self.card.show_all()
-            self.card.set_opacity(1.0)
-            GLib.timeout_add(4800, self.hide_card, token)
+            self.window.show_all()
+            self.window.set_opacity(0.0)
+            self.animate_card_opacity(0.88, 0.48, token)
+            GLib.timeout_add(4600, self.fade_card, token)
         return GLib.SOURCE_REMOVE
 
-    def hide_card(self, token):
+    def animate_card_opacity(self, target, duration, token, hide_when_done=False):
+        if self.card_transition:
+            GLib.source_remove(self.card_transition)
+        start = self.window.get_opacity()
+        started = time.monotonic()
+
+        def frame():
+            if token != self.card_token:
+                self.card_transition = 0
+                return GLib.SOURCE_REMOVE
+            progress = min(1.0, (time.monotonic() - started) / duration)
+            eased = progress * progress * (3.0 - 2.0 * progress)
+            self.window.set_opacity(start + (target - start) * eased)
+            if progress < 1.0:
+                return GLib.SOURCE_CONTINUE
+            self.card_transition = 0
+            if hide_when_done:
+                self.window.hide()
+            return GLib.SOURCE_REMOVE
+
+        self.card_transition = GLib.timeout_add(16, frame)
+
+    def fade_card(self, token):
         if token == self.card_token:
-            self.card.hide()
+            self.animate_card_opacity(0.0, 0.72, token, hide_when_done=True)
         return GLib.SOURCE_REMOVE
 
     def load_cover(self, uri):
