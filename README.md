@@ -1,6 +1,6 @@
 <div align="center">
 
-![Arch Miku Conf — Hyprland desktop rice](docs/assets/rice-banner.svg)
+![Arch Miku Conf — Hyprland desktop rice](docs/assets/QWER.png)
 
 **Персональный Arch Linux rice на Hyprland с живыми цветами темы, Waybar и аудиовиджетами.**
 
