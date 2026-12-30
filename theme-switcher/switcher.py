@@ -498,16 +498,12 @@ def open_picker() -> None:
         display = Gdk.Display.get_default()
         Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        outer.set_margin_top(20); outer.set_margin_bottom(17)
+        outer.set_margin_top(14); outer.set_margin_bottom(14)
         outer.set_margin_start(20); outer.set_margin_end(20)
-        heading = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        title = Gtk.Label(label="Choose a wallpaper", xalign=0)
-        title.add_css_class("title")
-        subtitle = Gtk.Label(label="Wallpaper and colors update together · Esc to close", xalign=0)
-        subtitle.add_css_class("subtitle")
-        labels.append(title); labels.append(subtitle); heading.append(labels)
-        outer.append(heading)
+        status = Gtk.Label(label="", xalign=0, wrap=True)
+        status.add_css_class("subtitle")
+        status.set_visible(False)
+        outer.append(status)
         scroller = Gtk.ScrolledWindow(); scroller.set_vexpand(True); scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         grid = Gtk.FlowBox(); grid.set_selection_mode(Gtk.SelectionMode.NONE); grid.set_homogeneous(True)
         grid.set_min_children_per_line(2); grid.set_max_children_per_line(int(CONFIG.get("columns", 3)))
@@ -518,7 +514,8 @@ def open_picker() -> None:
         try:
             image_paths = list_images()
         except Exception as exc:
-            title.set_label(str(exc))
+            status.set_label(str(exc))
+            status.set_visible(True)
 
         def add_card(path: Path, thumbnail: Path):
             card = Gtk.Button(); card.add_css_class("wall-card")
@@ -544,7 +541,8 @@ def open_picker() -> None:
                     message = str(exc)
                     def report():
                         window.set_sensitive(True)
-                        subtitle.set_label(f"Could not apply: {message}")
+                        status.set_label(f"Could not apply: {message}")
+                        status.set_visible(True)
                         return False
                     GLib.idle_add(report)
             threading.Thread(target=worker, daemon=True).start()

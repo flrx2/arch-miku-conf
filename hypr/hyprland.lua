@@ -37,7 +37,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd(cursor .. " & (pgrep -x awww-daemon >/dev/null || awww-daemon) & udiskie --automount")
     hl.exec_cmd("python3 " .. themeScript .. " restore")
     hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent &")
-    hl.exec_cmd("env GTK_THEME=Adwaita:dark waybar &")
+    -- Keep repeated start events from creating stacked Waybar instances.
+    hl.exec_cmd("flock -n \"$XDG_RUNTIME_DIR/waybar-autostart.lock\" -c 'pgrep -x waybar >/dev/null || exec env GTK_THEME=Adwaita:dark waybar' &")
 end)
 
 
