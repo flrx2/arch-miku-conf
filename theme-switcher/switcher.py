@@ -392,6 +392,24 @@ def set_user_pref(user_js: Path, name: str, value: str) -> None:
         atomic_write(user_js, updated)
 
 
+def firefox_running() -> bool:
+    for process_name in ("firefox", "firefox-bin"):
+        try:
+            result = subprocess.run(["pgrep", "-x", process_name], capture_output=True,
+                                    text=True, timeout=1, check=False)
+            for pid in result.stdout.split():
+                try:
+                    stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
+                    process_state = stat.rsplit(")", 1)[1].split()[0]
+                except (OSError, IndexError):
+                    continue
+                if process_state != "Z":
+                    return True
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+    return False
+
+
 def write_firefox_theme(theme: dict[str, str]) -> None:
     css = firefox_theme_css(theme)
     for profile in firefox_profiles():
@@ -411,6 +429,9 @@ def write_firefox_theme(theme: dict[str, str]) -> None:
         atomic_write(css_path, updated)
         set_user_pref(profile / "user.js", "toolkit.legacyUserProfileCustomizations.stylesheets", "true")
         set_user_pref(profile / "user.js", "layout.css.prefers-color-scheme.content-override", "0")
+        if not firefox_running():
+            set_user_pref(profile / "prefs.js", "toolkit.legacyUserProfileCustomizations.stylesheets", "true")
+            set_user_pref(profile / "prefs.js", "layout.css.prefers-color-scheme.content-override", "0")
 
 
 def telegram_theme_config(theme: dict[str, str]) -> str:
