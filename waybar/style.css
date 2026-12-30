@@ -59,6 +59,16 @@ window#waybar {
     border-radius: 9px;
 }
 
+/* Collapse the title plate completely when the focused workspace is empty. */
+window#waybar.empty #window {
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+    background: transparent;
+    background-color: transparent;
+    border-radius: 0;
+}
+
 /* COMMON MODULES */
 
 #clock,

@@ -22,11 +22,11 @@
     ],
 
     "modules-right": [
-        "pulseaudio",
         "custom/cpu_combined",
         "custom/gpu_combined",
         "memory",
-        "network"
+        "network",
+        "pulseaudio"
     ],  
 
     "hyprland/workspaces": {

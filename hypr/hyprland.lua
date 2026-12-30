@@ -36,6 +36,9 @@ local themeScript = "/home/hanhaj3/dotfiles/theme-switcher/switcher.py"
 hl.on("hyprland.start", function()
     hl.exec_cmd(cursor .. " & (pgrep -x awww-daemon >/dev/null || awww-daemon) & udiskie --automount")
     hl.exec_cmd("python3 " .. themeScript .. " restore")
+    hl.exec_cmd("flock -n \"$XDG_RUNTIME_DIR/tauon-autostart.lock\" -c 'pgrep -x tauonmb >/dev/null || exec tauon --tray' &")
+    local ricekitAudio = "/home/hanhaj3/dotfiles/RiceKit/modules/audio/auto-switch.py"
+    hl.exec_cmd("flock -n \"$XDG_RUNTIME_DIR/ricekit-audio.lock\" -c 'exec python3 " .. ricekitAudio .. "' &")
     hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent &")
     -- Keep repeated start events from creating stacked Waybar instances.
     hl.exec_cmd("flock -n \"$XDG_RUNTIME_DIR/waybar-autostart.lock\" -c 'pgrep -x waybar >/dev/null || exec env GTK_THEME=Adwaita:dark waybar' &")
@@ -295,6 +298,10 @@ hl.window_rule({
     suppress_event = "fullscreen",
 })
 
+
+-- RiceKit compact audio and MPRIS controls
+hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("python3 /home/hanhaj3/dotfiles/RiceKit/RiceKit.py audio"))
+hl.bind("ALT + X", hl.dsp.exec_cmd("python3 /home/hanhaj3/dotfiles/RiceKit/RiceKit.py music"))
 
 -- Applications
 
