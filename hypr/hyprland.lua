@@ -1,19 +1,6 @@
 
 -- Hyprland Lua config
--- Converted from the supplied hyprland.conf.
--- Syntax follows the provided Hyprland Lua example.
-
-------------------
----- MONITORS ----
-------------------
-
-hl.monitor({
-    output   = "DP-1",
-    mode     = "2560x1440@165",
-    position = "0x0",
-    scale    = 1,
-})
-
+-- Personal Hyprland Lua configuration.
 
 ---------------------
 ---- MY PROGRAMS ----
@@ -23,7 +10,8 @@ local terminal    = "kitty"
 local fileManager = "thunar"
 local menu        = "wofi"
 local cursor      = "hyprctl setcursor miku-cursor-linux 24"
-local themeScript = "/home/hanhaj3/dotfiles/theme-switcher/switcher.py"
+local dotfiles = "@DOTFILES_DIR@"
+local themeScript = dotfiles .. "/theme-switcher/switcher.py"
 
 
 -------------------
@@ -35,13 +23,14 @@ local themeScript = "/home/hanhaj3/dotfiles/theme-switcher/switcher.py"
 
 hl.on("hyprland.start", function()
     hl.exec_cmd(cursor .. " & (pgrep -x awww-daemon >/dev/null || awww-daemon) & udiskie --automount")
-    hl.exec_cmd("python3 " .. themeScript .. " restore")
+    -- Restore may start Waybar itself; wait for it before the single-instance fallback.
+    hl.exec_cmd("(python3 " .. themeScript .. " restore; flock -n \"$XDG_RUNTIME_DIR/waybar-autostart.lock\" -c 'pgrep -x waybar >/dev/null || exec env GTK_THEME=Adwaita:dark waybar') ) &")
     hl.exec_cmd("flock -n \"$XDG_RUNTIME_DIR/tauon-autostart.lock\" -c 'pgrep -x tauonmb >/dev/null || exec tauon --tray' &")
-    local ricekitAudio = "/home/hanhaj3/dotfiles/RiceKit/modules/audio/auto-switch.py"
+    local ricekitAudio = dotfiles .. "/RiceKit/modules/audio/auto-switch.py"
     hl.exec_cmd("flock -n \"$XDG_RUNTIME_DIR/ricekit-audio.lock\" -c 'exec python3 " .. ricekitAudio .. "' &")
+    local ricekitUi = dotfiles .. "/RiceKit/RiceKit.py"
+    hl.exec_cmd("flock -n \"$XDG_RUNTIME_DIR/ricekit-ui-audio.lock\" -c 'exec python3 " .. ricekitUi .. " audio --prewarm' &")
     hl.exec_cmd("/usr/lib/hyprpolkitagent/hyprpolkitagent &")
-    -- Keep repeated start events from creating stacked Waybar instances.
-    hl.exec_cmd("flock -n \"$XDG_RUNTIME_DIR/waybar-autostart.lock\" -c 'pgrep -x waybar >/dev/null || exec env GTK_THEME=Adwaita:dark waybar' &")
 end)
 
 
@@ -272,12 +261,6 @@ hl.gesture({
 ---- DEVICES ----
 ----------------
 
-hl.device({
-    name = "epic-mouse-v1",
-    sensitivity = -0.5,
-})
-
-
 ---------------------
 ---- KEYBINDINGS ----
 ---------------------
@@ -300,8 +283,8 @@ hl.window_rule({
 
 
 -- RiceKit compact audio and MPRIS controls
-hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("python3 /home/hanhaj3/dotfiles/RiceKit/RiceKit.py audio"))
-hl.bind("ALT + X", hl.dsp.exec_cmd("python3 /home/hanhaj3/dotfiles/RiceKit/RiceKit.py music"))
+hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("python3 " .. dotfiles .. "/RiceKit/RiceKit.py audio"))
+hl.bind("ALT + X", hl.dsp.exec_cmd("python3 " .. dotfiles .. "/RiceKit/RiceKit.py music"))
 
 -- Applications
 

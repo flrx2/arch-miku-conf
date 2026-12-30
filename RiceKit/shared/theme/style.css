@@ -1,0 +1,15 @@
+window.ricekit { background: @theme_bg; color: @theme_fg; border: 1px solid @theme_accent; border-radius: 0; box-shadow: none; }
+window.ricekit { border-top: 1px solid @theme_accent; }
+.rk-frame-top { min-height: 1px; background: @theme_accent; }
+.ricekit .rk-card { background: alpha(@theme_bg, .97); }
+.rk-card { background: alpha(@theme_fg, .045); border: none; border-radius: 0; padding: 11px; }
+.rk-title { font-size: 18px; font-weight: 700; letter-spacing: .3px; }
+.rk-subtle { color: @theme_muted; font-size: 12px; }
+.rk-accent { color: @theme_accent; }
+button { background: alpha(@theme_fg, .07); color: @theme_fg; border: 1px solid alpha(@theme_fg,.11); border-radius: 0; padding: 7px 11px; }
+button:hover { background: alpha(@theme_accent,.22); border-color: @theme_accent; }
+button.suggested-action { background: @theme_accent; color: @theme_on_accent; }
+scale trough { min-height: 5px; background: alpha(@theme_fg,.14); border-radius: 0; }
+scale highlight { background: @theme_accent; border-radius: 0; }
+scale slider { min-width: 14px; min-height: 14px; background: @theme_fg; border: 2px solid @theme_accent; }
+entry, dropdown, switch { background: alpha(@theme_fg,.08); color: @theme_fg; border-radius: 0; }

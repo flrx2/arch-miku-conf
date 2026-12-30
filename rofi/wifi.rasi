@@ -1,4 +1,4 @@
-@import "/home/hanhaj3/dotfiles/.wallpaper-theme/palette.rasi"
+@import "@DOTFILES_DIR@/.wallpaper-theme/palette.rasi"
 
 * {
     font:                       "JetBrainsMono Nerd Font 10";

@@ -9,7 +9,6 @@
     "spacing": 4,
 
     "modules-left": [
-        "custom/cal",
         "hyprland/workspaces",
         "hyprland/window"
     ],
@@ -22,7 +21,7 @@
     ],
 
     "modules-right": [
-        "custom/cpu_combined",
+        "cpu",
         "custom/gpu_combined",
         "memory",
         "network",
@@ -46,17 +45,30 @@
         "tooltip": false
     },
 
-    "custom/cpu_combined": {
-        "interval": 2,
-        "exec": "echo \"CPU: $(grep 'cpu ' /proc/stat | awk '{usage=($2+$4)*100/($2+$4+$5)} END {printf \"%d\", usage}')% | $(sensors coretemp-isa-0000 | grep -E 'Package id 0|Core 0' | head -n1 | awk '{print $4}' | sed 's/+//')\"",
-        "format": "󰻠 {}",
+    "cpu": {
+        "format": "CPU: {usage}%",
         "tooltip": false
     },
 
     "custom/gpu_combined": {
         "interval": 2,
-        "exec": "nvidia-smi --query-gpu=utilization.gpu,temperature.gpu --format=csv,noheader,nounits | awk -F', ' '{print \"GPU: \" $1 \"% | \" $2 \"°C\"}'",
+        "exec": "@DOTFILES_DIR@/scripts/waybar-gpu.sh",
         "format": "󰾲 {}",
+        "tooltip": false
+    },
+
+    "custom/audio-switch": {
+        "interval": 1,
+        "exec": "pactl get-default-sink 2>/dev/null | sed -E 's/^alsa_output\\.//; s/_/ /g' || true",
+        "format": "󰓃 {}",
+        "tooltip": false,
+        "on-click": "python3 @DOTFILES_DIR@/RiceKit/RiceKit.py audio"
+    },
+
+    "custom/bluetooth": {
+        "interval": 3,
+        "exec": "bluetoothctl devices Connected 2>/dev/null | sed -E 's/^Device [^ ]+ //' | paste -sd ', ' -",
+        "format": "󰂯 {}",
         "tooltip": false
     },
 
@@ -87,12 +99,6 @@
         "format": "󰌌 {}",
         "format-en": "US",
         "format-ru": "RU"
-    },
-
-    "custom/cal": {
-        "format": "",
-        "tooltip": false,
-        "on-click": "/home/hanhaj3/.config/waybar/boot-cal.sh",
-        "tooltip-format": "Загрузиться в Windows"
     }
+
 }

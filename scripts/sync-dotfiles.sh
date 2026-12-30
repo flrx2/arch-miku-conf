@@ -19,11 +19,19 @@ copy_config() {
         return 1
     fi
     mkdir -p "$(dirname -- "$target")"
-    if [[ -f "$target" ]] && cmp -s -- "$source" "$target"; then
+    temporary="$(mktemp "${target}.sync.XXXXXX")"
+    python - "$source" "$temporary" "$ROOT" <<'PY'
+from pathlib import Path
+import sys
+source, target, root = map(Path, sys.argv[1:])
+content = source.read_text(encoding="utf-8").replace(str(root), "@DOTFILES_DIR@")
+target.write_text(content, encoding="utf-8")
+PY
+    chmod --reference="$source" "$temporary"
+    if [[ -f "$target" ]] && cmp -s -- "$temporary" "$target"; then
+        rm -f -- "$temporary"
         return 0
     fi
-    temporary="$(mktemp "${target}.sync.XXXXXX")"
-    cp --preserve=mode,timestamps -- "$source" "$temporary"
     mv -f -- "$temporary" "$target"
 }
 
@@ -57,7 +65,8 @@ git add -- \
     wofi/config wofi/style.css \
     rofi/wifi.rasi rofi/rofi-wifi-menu/rofi-wifi-menu.sh rofi/rofi-wifi-menu/README.md \
     theme-switcher scripts/sync-dotfiles.sh \
-    systemd/dotfiles-sync.service systemd/dotfiles-sync.timer
+    systemd/dotfiles-sync.service systemd/dotfiles-sync.timer \
+    scripts/waybar-gpu.sh RiceKit
 
 if git diff --cached --quiet; then
     echo "No config changes to sync."

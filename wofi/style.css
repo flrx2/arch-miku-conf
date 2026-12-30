@@ -1,4 +1,4 @@
-@import url("file:///home/hanhaj3/dotfiles/.wallpaper-theme/palette.css");
+@import url("file://@DOTFILES_DIR@/.wallpaper-theme/palette.css");
 
 @define-color primary @theme_accent;
 @define-color secondary @theme_muted;

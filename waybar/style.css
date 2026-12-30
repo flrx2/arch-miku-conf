@@ -1,7 +1,7 @@
-@import url("/home/hanhaj3/dotfiles/.wallpaper-theme/palette.css");
+@import url("@DOTFILES_DIR@/.wallpaper-theme/palette.css");
 
 * {
-    font-family: "Coiny Cyrillic";
+    font-family: "JetBrainsMono Nerd Font", monospace;
     font-size: 13px;
     border: none;
     min-height: 0;
@@ -76,7 +76,7 @@ window#waybar.empty #window {
 #memory,
 #network,
 #custom-bluetooth,
-#custom-cpu_combined,
+#cpu,
 #custom-gpu_combined,
 #language,
 #custom-audio-switch,
@@ -131,7 +131,7 @@ window#waybar.empty #window {
 
 /* CPU / GPU */
 
-#custom-cpu_combined {
+#cpu {
     color: @theme_fg;
 }
 

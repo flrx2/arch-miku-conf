@@ -584,6 +584,7 @@ def main() -> int:
     sub.add_parser("picker", help="open the wallpaper picker")
     sub.add_parser("random", help="apply a random wallpaper and palette")
     sub.add_parser("restore", help="restore the saved wallpaper at desktop startup")
+    sub.add_parser("init", help="create the first runtime palette without changing the desktop")
     imp = sub.add_parser("import-theme", help="import a Kitty color scheme as safe data")
     imp.add_argument("file", type=Path)
     args = parser.parse_args()
@@ -595,6 +596,8 @@ def main() -> int:
         elif args.command == "restore":
             with runtime_lock():
                 apply_wallpaper(restore_wallpaper())
+        elif args.command == "init":
+            pass
         elif args.command == "import-theme":
             print(import_theme(args.file.resolve()))
         else:

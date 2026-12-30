@@ -1,0 +1,11 @@
+{
+  "audio": {
+    "auto_switch": true,
+    "bluetooth_match": "(?i)(bluetooth|bluez)",
+    "wired_match": "(?i)(analog|speaker|line out|built-in|onboard|alsa_output)",
+    "profile_ready_states": ["RUNNING", "IDLE", "SUSPENDED"],
+    "switch_cooldown_seconds": 5
+  },
+  "music": { "preferred_player": "(?i)tauon" },
+  "ui": { "width": 410, "poll_ms": 1200, "audio_poll_ms": 350 }
+}
