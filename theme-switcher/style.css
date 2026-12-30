@@ -20,5 +20,12 @@ window {
 .wall-card:hover { border-color: @theme_accent; background: alpha(@theme_accent, 0.16); }
 .wall-card.current { border: 2px solid @theme_accent; }
 .wall-name { font-size: 11px; }
+.visualizer-controls {
+  padding: 9px 12px;
+  border: 1px solid alpha(@theme_accent, 0.38);
+  background: alpha(@theme_muted, 0.10);
+}
+.visualizer-title { font-size: 13px; font-weight: 700; color: @theme_accent; }
+.visualizer-control { padding: 5px 10px; }
 scrolledwindow { border: none; }
 button { outline: none; }
