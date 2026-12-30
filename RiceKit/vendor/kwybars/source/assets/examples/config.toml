@@ -1,0 +1,128 @@
+# Example Kwybars config
+# If you do not create a config file, Kwybars already uses these built-in defaults
+# The other files in this directory are presets, one per layout
+
+[overlay]
+show_on = "primary"
+layer = "background"
+# "ignore" lets the bars draw on top of a status bar
+exclusive_zone = "respect"
+position = "bottom"
+full_length = true
+height = 500
+anchor_margin = 20
+margin_left = 20
+margin_right = 20
+fade_in_ms = 180
+fade_out_ms = 350
+
+# show_on chooses the monitors: "primary", "all", or a list of names such as
+# ["DP-1", "HDMI-A-1"]. `kwybars doctor` prints the names
+#
+# Per-monitor sections change settings for one monitor. Under
+# [output.NAME] you can repeat [overlay], [visualizer], and [image_overlay].
+# [output.DP-1.overlay]
+# position = "bottom"
+# height = 180
+#
+# [output.DP-1.visualizer]
+# layout = "wave"
+# wave_glow = true
+# color_mode = "solid"
+# color_rgba = "rgba(175, 198, 255, 0.75)"
+#
+# [output.DP-1.image_overlay]
+# path = "~/.config/kwybars/overlays/other.png"
+#
+# [output.HDMI-A-1]
+# enabled = false
+
+[visualizer]
+layout = "line"
+# "opposite" grows the bars away from the screen edge, upward on a top overlay
+grow_from = "edge"
+bar_corner_radius = 20
+bars = 50
+# Where the bass is: "low_to_high" (bass first, treble last), "bass_center"
+# (bass in the middle, treble towards both ends), or "bass_edges".
+bar_order = "bass_center"
+bar_width = 8
+gap = 20
+framerate = 60
+color_mode = "gradient"
+gradient_direction = "vertical"
+color_rgba = "rgba(175, 198, 255, 0.7)"
+color2_rgba = "rgba(191, 198, 220, 0.7)"
+# A theme replaces the two colors above with a six-color palette: a built-in
+# or theme file name (`kwybars list-themes`), or the colors written here
+# theme = "catppuccin-mocha"
+#
+# [visualizer.theme]
+# red = "#f38ba8"
+# green = "#a6e3a1"
+# yellow = "#f9e2af"
+# blue = "#89b4fa"
+# magenta = "#f5c2e7"
+# cyan = "#94e2d5"
+
+[image_overlay]
+enabled = false
+path = ""
+opacity = 1.0
+fit = "contain"
+width = 0
+height = 0
+offset_x = 0
+offset_y = 0
+
+# When the bars show and hide. They appear once the audio peak has stayed
+# above `threshold` (0 to 1) for `activate_delay_ms`, and fade out after it
+# has stayed below it for `deactivate_delay_ms`.
+[activity]
+threshold = 0.035
+activate_delay_ms = 180
+deactivate_delay_ms = 2200
+
+# How the audio becomes bar heights.
+[audio]
+# Bar height multiplier (0.1 to 10). With auto_sensitivity it is the starting
+# point; without it, it is the fixed gain.
+sensitivity = 1.0
+# Adjust the gain so loud passages just reach the top.
+auto_sensitivity = true
+# The frequency range spread across the bars, in Hz.
+low_cutoff_hz = 50
+high_cutoff_hz = 10000
+# 0 follows the audio exactly, higher values (up to 0.95) move more calmly.
+smoothing = 0.7
+
+# Optional bass-reactive wallpaper. Stays visible at silence and stops animating.
+# Follows overlay.show_on. Set overlay.layer = "bottom" to keep bars above it.
+# [output.DP-1.background] can override the image and motion settings.
+[background]
+# "sweetbg" follows Sweetbg cover wallpapers, path is ignored in that mode.
+# (only Sweetbg wallpaper engine is supported: https://github.com/sweetwm/sweetbg )
+source = "file"      # file or sweetbg
+enabled = false
+path = ""
+low_cutoff_hz = 30
+high_cutoff_hz = 150
+sensitivity = 6.7
+threshold = 0.012
+zoom = 0.04
+shake = 0.0
+attack_ms = 35
+release_ms = 220
+
+# Midrange hits, independent of the bass settings above
+# Global cutoffs, motion can also be set in [output.DP-1.background.mid].
+[background.mid]
+enabled = false
+low_cutoff_hz = 250
+high_cutoff_hz = 4000
+sensitivity = 20.0
+threshold = 0.001
+zoom = 0.0
+shake = 0.003
+attack_ms = 8
+release_ms = 110

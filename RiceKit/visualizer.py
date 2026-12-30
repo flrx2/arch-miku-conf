@@ -1,33 +1,27 @@
 #!/usr/bin/env python3
-"""Transparent PipeWire audio visualizer layer for Hyprland."""
+"""Wallpaper-picker controller for the bundled Kwybars Wayland visualizer."""
 from __future__ import annotations
 
 import fcntl
+import colorsys
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
-import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
-
-import gi
-gi.require_version('Gtk', '3.0')
-gi.require_version('Gdk', '3.0')
-gi.require_version('GtkLayerShell', '0.1')
-from gi.repository import Gtk, Gdk, GLib, GtkLayerShell
-import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 RUNTIME = ROOT / '.wallpaper-theme'
 STATE = RUNTIME / 'visualizer.json'
+CONFIG = RUNTIME / 'kwybars.toml'
 PID = RUNTIME / 'visualizer.pid'
-READY = RUNTIME / 'visualizer.ready'
-LOCK = RUNTIME / 'visualizer.lock'
-BAR_COUNT = 72
-SAMPLE_RATE = 24000
-_color_cache = ('#68d7ff', -1)
+LOCK = RUNTIME / 'visualizer-controller.lock'
+LOG = RUNTIME / 'visualizer.log'
+VENDORED_KWYBARS = Path(__file__).parent / 'vendor/kwybars/kwybars'
 
 
 def read_state():
@@ -35,11 +29,7 @@ def read_state():
         value = json.loads(STATE.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         value = {}
-    return {
-        'enabled': bool(value.get('enabled', False)),
-        'style': value.get('style') if value.get('style') in ('pixel', 'ascii') else 'pixel',
-        'position': value.get('position') if value.get('position') in ('top', 'bottom') else 'bottom',
-    }
+    return {'enabled': bool(value.get('enabled', False))}
 
 
 def write_state(value):
@@ -49,364 +39,234 @@ def write_state(value):
     os.replace(temp, STATE)
 
 
-def locked_pid():
-    """Find the process holding the layer lock, including older runs without a PID file."""
-    try:
-        st = LOCK.stat()
-        target = (os.major(st.st_dev), os.minor(st.st_dev), st.st_ino)
-        for line in Path('/proc/locks').read_text(encoding='ascii').splitlines():
-            fields = line.split()
-            if len(fields) < 6 or fields[1] != 'FLOCK':
-                continue
-            dev_major, dev_minor, inode = fields[5].split(':')
-            if (int(dev_major, 16), int(dev_minor, 16), int(inode)) == target:
-                return int(fields[4])
-    except (OSError, ValueError, IndexError):
-        pass
-    try:
-        return int(LOCK.read_text(encoding='ascii').strip())
-    except (OSError, ValueError):
-        return None
-
-
-def visualizer_pid():
-    try:
-        pid = int(PID.read_text(encoding='ascii').strip())
-        if b'visualizer.py' in Path(f'/proc/{pid}/cmdline').read_bytes():
-            return pid
-    except (OSError, ValueError):
-        pass
-    pid = locked_pid()
-    if pid:
-        try:
-            if b'visualizer.py' in Path(f'/proc/{pid}/cmdline').read_bytes():
-                return pid
-        except OSError:
-            pass
-    return None
-
-
-def ensure_running():
+@contextmanager
+def controller_lock():
     RUNTIME.mkdir(parents=True, exist_ok=True)
-    pid = visualizer_pid()
-    if pid:
-        try:
-            os.kill(pid, 0)
-        except (OSError, ValueError):
-            pid = None
-        if pid:
-            deadline = time.monotonic() + 2.5
-            while time.monotonic() < deadline:
-                try:
-                    if READY.read_text(encoding='ascii').strip() == str(pid):
-                        return
-                    os.kill(pid, 0)
-                except (OSError, ValueError):
-                    pid = None
-                    break
-                time.sleep(.05)
-            if pid:
-                raise RuntimeError(f'Audio visualizer process {pid} is running but did not create its layer')
-    PID.unlink(missing_ok=True)
-    READY.unlink(missing_ok=True)
-    log = (RUNTIME / 'visualizer.log').open('a', encoding='utf-8')
-    process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), 'run'],
-                               stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                               start_new_session=True)
-    deadline = time.monotonic() + 2.5
-    while time.monotonic() < deadline:
-        try:
-            pid = int(PID.read_text(encoding='ascii').strip())
-            os.kill(pid, 0)
-            if READY.read_text(encoding='ascii').strip() == str(pid):
-                return
-        except (OSError, ValueError):
-            if process.poll() is not None:
-                break
-            time.sleep(.05)
-    PID.unlink(missing_ok=True)
-    try:
-        details = (RUNTIME / 'visualizer.log').read_text(encoding='utf-8')[-1200:].strip()
-    except OSError:
-        details = ''
-    raise RuntimeError(details or 'GTK visualizer did not start')
+    with LOCK.open('w', encoding='utf-8') as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        yield
 
 
-class Capture:
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.levels = np.zeros(BAR_COUNT, dtype=float)
-        self.proc = None
-        self.running = True
-        threading.Thread(target=self.loop, daemon=True).start()
-
-    def loop(self):
-        while self.running:
-            try:
-                self.proc = subprocess.Popen(
-                    ['parec', '--raw', '--format=s16le', f'--rate={SAMPLE_RATE}',
-                     '--channels=1', '--latency-msec=50', '--device=' + self.monitor_device()],
-                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
-                while self.running and self.proc.poll() is None:
-                    data = self.proc.stdout.read(4096)
-                    if len(data) < 2048:
-                        continue
-                    samples = np.frombuffer(data[:4096], dtype='<i2').astype(float) / 32768.0
-                    spectrum = np.abs(np.fft.rfft(samples * np.hanning(len(samples))))
-                    edges = np.geomspace(2, max(3, len(spectrum)), BAR_COUNT + 1).astype(int)
-                    bands = np.array([spectrum[edges[i]:max(edges[i] + 1, edges[i + 1])].mean()
-                                      for i in range(BAR_COUNT)])
-                    bands = np.clip(np.log1p(bands * 100) / 4.2, 0, 1)
-                    with self.lock:
-                        self.levels = np.maximum(bands, self.levels * 0.82)
-            except (OSError, ValueError):
-                time.sleep(1)
-            finally:
-                if self.proc and self.proc.poll() is None:
-                    self.proc.terminate()
-                self.proc = None
-
-    @staticmethod
-    def monitor_device():
-        try:
-            sink = subprocess.run(['pactl', 'get-default-sink'], capture_output=True,
-                                  text=True, timeout=1, check=False).stdout.strip()
-            if sink:
-                return sink + '.monitor'
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        return '@DEFAULT_MONITOR@'
-
-    def get(self):
-        with self.lock:
-            self.levels *= 0.91
-            return self.levels.copy()
-
-    def stop(self):
-        self.running = False
-        if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
-
-
-def visual_color():
-    global _color_cache
-    palette_path = RUNTIME / 'palette.css'
-    try:
-        modified = palette_path.stat().st_mtime_ns
-    except OSError:
-        modified = 0
-    if _color_cache[1] == modified:
-        return _color_cache[0]
+def color_from_wallpaper():
     values = {}
     try:
-        for line in palette_path.read_text(encoding='utf-8').splitlines():
+        for line in (RUNTIME / 'palette.css').read_text(encoding='utf-8').splitlines():
             parts = line.rstrip(';').split()
-            if len(parts) == 3 and parts[0] == '@define-color':
+            if len(parts) == 3 and parts[0] == '@define-color' and parts[1] in ('theme_accent', 'theme_fg'):
                 values[parts[1]] = parts[2]
-    except OSError:
-        pass
-    accent = values.get('theme_accent', '#68d7ff')
-    foreground = values.get('theme_fg', '#f2f2f5')
-    background = values.get('theme_bg', '#17131e')
-    def lum(color):
-        try:
-            rgb = [int(color[i:i+2], 16) / 255 for i in (1, 3, 5)]
-            rgb = [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in rgb]
-            return .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2]
-        except (ValueError, IndexError):
-            return .1
-    bg = lum(background)
-    contrast = lambda color: (max(bg, lum(color)) + .05) / (min(bg, lum(color)) + .05)
-    _color_cache = (accent if contrast(accent) >= 3 else foreground, modified)
-    return _color_cache[0]
 
-
-class Visualizer(Gtk.Application):
-    def __init__(self):
-        super().__init__(application_id='org.archmiku.AudioVisualizer', flags=0)
-        self.capture = Capture()
-        self.state = read_state()
-        self.closed = False
-
-    def do_activate(self):
-        self.window = Gtk.ApplicationWindow(application=self, title='Audio visualizer')
-        self.window.set_decorated(False)
-        self.window.set_app_paintable(True)
-        visual = self.window.get_screen().get_rgba_visual()
-        if visual:
-            self.window.set_visual(visual)
-        self.window.set_default_size(0, 126)
-        GtkLayerShell.init_for_window(self.window)
-        GtkLayerShell.set_namespace(self.window, 'arch-miku-visualizer')
-        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.BOTTOM)
-        GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.LEFT, True)
-        GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.RIGHT, True)
-        self.area = Gtk.DrawingArea()
-        self.area.connect('draw', self.draw)
-        self.window.add(self.area)
-        self.window.connect('realize', self.no_input)
-        self.window.connect('destroy', self.cleanup)
-        # Layer-shell anchors must be configured before the window is mapped.
-        self.apply_position()
-        self.window.show_all()
-        self.apply_visibility()
-        READY.write_text(f'{os.getpid()}\n', encoding='ascii')
-        GLib.timeout_add(33, self.frame)
-        GLib.timeout_add(200, self.check_state)
-
-    def no_input(self, *_):
-        GtkLayerShell.set_keyboard_mode(self.window, GtkLayerShell.KeyboardMode.NONE)
-        try:
-            import cairo
-            self.window.get_window().input_shape_combine_region(cairo.Region(), 0, 0)
-        except (AttributeError, TypeError):
-            pass
-
-    def apply_position(self):
-        top = self.state['position'] == 'top'
-        GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.TOP, top)
-        GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.BOTTOM, not top)
-        GtkLayerShell.set_exclusive_zone(self.window, -1)
-        self.window.set_default_size(0, 126)
-
-    def apply_visibility(self):
-        if self.state['enabled']:
-            self.window.show_all()
+        from PIL import Image, ImageOps
+        wallpaper = json.loads((RUNTIME / 'state.json').read_text(encoding='utf-8')).get('wallpaper')
+        if wallpaper:
+            with Image.open(wallpaper) as source:
+                image = ImageOps.exif_transpose(source).convert('RGB')
+                image.thumbnail((64, 64))
+                image = image.crop((0, image.height // 4, image.width, image.height))
+                pixels = list(image.getdata())
+            avg = tuple(sum(pixel[channel] for pixel in pixels) / max(1, len(pixels)) for channel in range(3))
+            channels = [v / 255 for v in avg]
+            linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
+            background_lum = .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2]
         else:
-            self.window.hide()
+            background_lum = 0.15
+    except (OSError, ValueError, ZeroDivisionError):
+        background_lum = 0.15
 
-    def check_state(self):
-        latest = read_state()
-        if latest != self.state:
-            old_position = self.state['position']
-            self.state = latest
-            if old_position != latest['position']:
-                self.apply_position()
-            self.apply_visibility()
-        return GLib.SOURCE_CONTINUE
+    def luminance(rgb):
+        channels = [v / 255 for v in rgb]
+        linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
+        return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2]
 
-    def frame(self):
-        if self.state['enabled']:
-            self.area.queue_draw()
-        return GLib.SOURCE_CONTINUE
+    def contrast(rgb):
+        foreground_lum = luminance(rgb)
+        return (max(background_lum, foreground_lum) + .05) / (min(background_lum, foreground_lum) + .05)
 
-    def draw(self, _area, cr):
-        width = self.area.get_allocated_width()
-        height = self.area.get_allocated_height()
-        import cairo
-        cr.save()
-        cr.set_operator(cairo.OPERATOR_CLEAR)
-        cr.paint()
-        cr.restore()
-        bars = self.capture.get()
-        color = visual_color()
-        cr.set_source_rgba(int(color[1:3], 16)/255, int(color[3:5], 16)/255,
-                           int(color[5:7], 16)/255, .88)
-        cell = width / BAR_COUNT
-        from_bottom = self.state['position'] == 'bottom'
-        if self.state['style'] == 'ascii':
-            cr.select_font_face('monospace', 0, 0)
-            cr.set_font_size(17)
-            glyphs = ' .:-=+*#%@'
-            for i, level in enumerate(bars):
-                count = round(level * 9)
-                if count:
-                    cr.move_to(i * cell, height - 12 if from_bottom else 24)
-                    cr.show_text(glyphs[count])
-        else:
-            segments = 10
-            gap = 2
-            bar_width = max(2, cell - gap)
-            for i, level in enumerate(bars):
-                lit = round(level * segments)
-                for row in range(lit):
-                    y = height - 10 - (row + 1) * 10 if from_bottom else 10 + row * 10
-                    cr.rectangle(i * cell + gap / 2, y, bar_width, 7)
-            cr.fill()
+    accent = values.get('theme_accent', '#66cdf5')
+    base = tuple(int(accent[i:i + 2], 16) for i in (1, 3, 5))
+    if contrast(base) >= 3.2:
+        return accent
+
+    hue, lightness, saturation = colorsys.rgb_to_hls(*(channel / 255 for channel in base))
+    candidates = []
+    for step in range(101):
+        adjusted_lightness = step / 100
+        candidate = tuple(round(channel * 255) for channel in
+                          colorsys.hls_to_rgb(hue, adjusted_lightness, saturation))
+        if contrast(candidate) >= 3.2:
+            candidates.append((abs(adjusted_lightness - lightness), candidate))
+    if candidates:
+        adjusted = min(candidates, key=lambda item: item[0])[1]
+        return '#%02x%02x%02x' % adjusted
+
+    return '#ffffff' if background_lum < 0.5 else '#090b10'
+
+
+def write_kwybars_config(state):
+    color = color_from_wallpaper()
+    red, green, blue = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    config = f'''# Generated from the active Arch Miku wallpaper palette.
+[overlay]
+show_on = "primary"
+layer = "bottom"
+exclusive_zone = "ignore"
+position = "bottom"
+full_length = true
+height = 480
+anchor_margin = 0
+margin_left = 0
+margin_right = 0
+margin_top = 0
+margin_bottom = 0
+
+[visualizer]
+layout = "line"
+grow_from = "edge"
+bars = 128
+bar_order = "low_to_high"
+bar_width = 14
+gap = 6
+segmented_bars = true
+segment_length = 11
+segment_gap = 4
+bar_corner_radius = 0
+framerate = 60
+color_mode = "solid"
+color_rgba = "rgba({red}, {green}, {blue}, 0.80)"
+
+[activity]
+threshold = 0.012
+activate_delay_ms = 100
+deactivate_delay_ms = 1600
+
+[audio]
+sensitivity = 1.6
+auto_sensitivity = true
+smoothing = 0.68
+'''
+    temp = CONFIG.with_suffix('.tmp')
+    temp.write_text(config, encoding='utf-8')
+    os.replace(temp, CONFIG)
+
+
+def kwybars_path():
+    installed = shutil.which('kwybars')
+    if installed:
+        return installed
+    if VENDORED_KWYBARS.is_file() and os.access(VENDORED_KWYBARS, os.X_OK):
+        return str(VENDORED_KWYBARS)
+    raise RuntimeError('Kwybars executable is missing')
+
+
+def process_is_running(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError):
         return False
 
-    def cleanup(self, *_):
-        if not self.closed:
-            self.closed = True
-            self.capture.stop()
-            for path in (PID, READY):
-                try:
-                    if path.read_text(encoding='ascii').strip() == str(os.getpid()):
-                        path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+
+def process_matches_backend(pid):
+    try:
+        command = Path(f'/proc/{pid}/cmdline').read_bytes()
+    except OSError:
+        return False
+    return b'kwybars' in command
+
+
+def stop_running():
+    try:
+        pid = int(PID.read_text(encoding='ascii').strip())
+    except (OSError, ValueError):
+        PID.unlink(missing_ok=True)
+        return
+    if process_is_running(pid):
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline and process_is_running(pid):
+            time.sleep(.05)
+        if process_is_running(pid):
+            os.kill(pid, signal.SIGKILL)
+    PID.unlink(missing_ok=True)
+
+
+def start_running(state):
+    RUNTIME.mkdir(parents=True, exist_ok=True)
+    write_kwybars_config(state)
+    stop_running()
+    command = [kwybars_path(), '--config', str(CONFIG)]
+    with LOG.open('a', encoding='utf-8') as log:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log,
+                                   stderr=log, start_new_session=True)
+    PID.write_text(f'{process.pid}\n', encoding='ascii')
+    time.sleep(.35)
+    if process.poll() is not None:
+        PID.unlink(missing_ok=True)
+        try:
+            details = LOG.read_text(encoding='utf-8')[-1800:].strip()
+        except OSError:
+            details = ''
+        raise RuntimeError(details or f'Visualizer exited with status {process.returncode}')
+
+
+def refresh(state):
+    write_kwybars_config(state)
+    if not state['enabled']:
+        return
+    try:
+        pid = int(PID.read_text(encoding='ascii').strip())
+    except (OSError, ValueError):
+        start_running(state)
+        return
+    if not process_is_running(pid) or not process_matches_backend(pid):
+        PID.unlink(missing_ok=True)
+        start_running(state)
+        return
+    # Kwybars reloads this TOML file while it is running.
 
 
 def main():
     command = sys.argv[1] if len(sys.argv) > 1 else 'toggle'
     state = read_state()
+    if command == 'status':
+        print(json.dumps({**state, 'pid': PID.read_text(encoding='ascii').strip()
+                          if PID.exists() else None,
+                          'kwybars': kwybars_path()}, ensure_ascii=False))
+        return 0
     if command == 'run':
-        RUNTIME.mkdir(parents=True, exist_ok=True)
-        lock = LOCK.open('r+') if LOCK.exists() else LOCK.open('w+')
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise RuntimeError(f'Audio visualizer is already running (PID {locked_pid() or "unknown"})')
-        lock.seek(0)
-        lock.truncate()
-        lock.write(f'{os.getpid()}\n')
-        lock.flush()
-        PID.write_text(f'{os.getpid()}\n', encoding='ascii')
-        gtk_ready, _argv = Gtk.init_check()
-        if not gtk_ready:
-            display = os.environ.get('WAYLAND_DISPLAY') or os.environ.get('DISPLAY') or '(unset)'
-            PID.unlink(missing_ok=True)
-            raise RuntimeError(f'GTK 3 could not connect to display {display}')
-        app = Visualizer()
-        def stop(*_):
-            app.capture.stop()
-            GLib.idle_add(app.quit)
-        signal.signal(signal.SIGTERM, stop)
-        return app.run(['visualizer'])
-    if command == 'restore':
-        if state['enabled']:
-            ensure_running()
-    elif command in ('enable', 'disable'):
-        state['enabled'] = command == 'enable'
+        state['enabled'] = True
+        with controller_lock():
+            write_state(state)
+            start_running(state)
+        while process_is_running(int(PID.read_text(encoding='ascii').strip())):
+            time.sleep(1)
+        return 0
+    with controller_lock():
+        if command == 'toggle':
+            state['enabled'] = not state['enabled']
+        elif command in ('enable', 'disable'):
+            state['enabled'] = command == 'enable'
+        elif command == 'refresh':
+            pass
+        elif command != 'restore':
+            print('Usage: visualizer.py [enable|disable|toggle|refresh|restore|status]',
+                  file=sys.stderr)
+            return 2
         write_state(state)
+        if command == 'restore' and not state['enabled']:
+            return 0
         if state['enabled']:
-            ensure_running()
+            refresh(state)
         else:
-            pid = visualizer_pid()
-            if pid:
-                try:
-                    os.kill(pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                deadline = time.monotonic() + 1.5
-                while time.monotonic() < deadline and locked_pid() == pid:
-                    time.sleep(.05)
-    elif command == 'toggle':
-        state['enabled'] = not state['enabled']
-        write_state(state)
-        if state['enabled']:
-            ensure_running()
-        else:
-            try:
-                os.kill(int(PID.read_text()), signal.SIGTERM)
-            except (OSError, ValueError):
-                pass
-            PID.unlink(missing_ok=True)
-    elif command == 'style':
-        state['style'] = 'ascii' if state['style'] == 'pixel' else 'pixel'
-        write_state(state)
-        if state['enabled']:
-            ensure_running()
-    elif command == 'position':
-        state['position'] = 'top' if state['position'] == 'bottom' else 'bottom'
-        write_state(state)
-        if state['enabled']:
-            ensure_running()
-    else:
-        print('Usage: visualizer.py [enable|disable|toggle|style|position]', file=sys.stderr)
-        return 2
+            stop_running()
     return 0
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as exc:
+        print(f'wallpaper-visualizer: {exc}', file=sys.stderr)
+        sys.exit(1)

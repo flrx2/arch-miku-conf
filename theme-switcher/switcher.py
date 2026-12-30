@@ -879,6 +879,11 @@ def apply_wallpaper(path: Path) -> None:
                 pass
     waybar_error = restart_waybar()
     atomic_write(RUNTIME / "state.json", json.dumps({"wallpaper": str(path)}, ensure_ascii=False, indent=2) + "\n")
+    try:
+        subprocess.run([sys.executable, str(ROOT / "RiceKit" / "visualizer.py"), "refresh"],
+                       capture_output=True, text=True, timeout=5, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
     if waybar_error:
         try:
             subprocess.run(["notify-send", "Wallpaper switcher", waybar_error],
@@ -986,8 +991,6 @@ def open_picker() -> None:
         except (OSError, ValueError):
             visualizer_state = {}
         visualizer_enabled = bool(visualizer_state.get("enabled", False))
-        visualizer_style = visualizer_state.get("style", "pixel")
-        visualizer_position = visualizer_state.get("position", "bottom")
         controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         controls.add_css_class("visualizer-controls")
         controls_title = Gtk.Label(label="Аудиовизуализатор", xalign=0)
@@ -1001,14 +1004,21 @@ def open_picker() -> None:
         control_row.append(enabled_label)
         control_row.append(enabled_switch)
         controls.append(control_row)
-        options_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        style_button = Gtk.Button(label="Стиль: Пиксели" if visualizer_style != "ascii" else "Стиль: ASCII")
-        position_button = Gtk.Button(label="Позиция: Снизу" if visualizer_position != "top" else "Позиция: Сверху")
-        style_button.add_css_class("visualizer-control")
-        position_button.add_css_class("visualizer-control")
-        options_row.append(style_button)
-        options_row.append(position_button)
-        controls.append(options_row)
+        audio_status = Gtk.Label(label="Аудио: проверяю источник…", xalign=0, wrap=True)
+        audio_status.add_css_class("subtitle")
+        controls.append(audio_status)
+
+        def refresh_audio_status():
+            try:
+                visualizer_pid = int((RUNTIME / "visualizer.pid").read_text(encoding="ascii"))
+                os.kill(visualizer_pid, 0)
+                label_text = f"Kwybars запущен · PID {visualizer_pid}"
+            except (OSError, ValueError):
+                label_text = "Kwybars не запущен"
+            audio_status.set_label(label_text)
+            return GLib.SOURCE_CONTINUE
+        GLib.timeout_add(1000, refresh_audio_status)
+
         outer.append(controls)
 
         def run_visualizer_command(command):
@@ -1031,25 +1041,13 @@ def open_picker() -> None:
                         pass
                     return False
                 GLib.idle_add(report)
-                status.set_visible(True)
 
         enabled_switch.connect("state-set", lambda _switch, enabled:
                                 threading.Thread(target=run_visualizer_command,
                                                  args=("enable" if enabled else "disable",),
                                                  daemon=True).start() or False)
-        def change_style(_button):
-            nonlocal visualizer_style
-            visualizer_style = "ascii" if visualizer_style != "ascii" else "pixel"
-            style_button.set_label("Стиль: ASCII" if visualizer_style == "ascii" else "Стиль: Пиксели")
-            threading.Thread(target=run_visualizer_command, args=("style",), daemon=True).start()
-        def change_position(_button):
-            nonlocal visualizer_position
-            visualizer_position = "top" if visualizer_position != "top" else "bottom"
-            position_button.set_label("Позиция: Сверху" if visualizer_position == "top" else "Позиция: Снизу")
-            threading.Thread(target=run_visualizer_command, args=("position",), daemon=True).start()
-        style_button.connect("clicked", change_style)
-        position_button.connect("clicked", change_position)
-
+        if visualizer_enabled:
+            threading.Thread(target=run_visualizer_command, args=("refresh",), daemon=True).start()
         scroller = Gtk.ScrolledWindow(); scroller.set_vexpand(True); scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         grid = Gtk.FlowBox(); grid.set_selection_mode(Gtk.SelectionMode.NONE); grid.set_homogeneous(True)
         grid.set_min_children_per_line(2); grid.set_max_children_per_line(int(CONFIG.get("columns", 3)))

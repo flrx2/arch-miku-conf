@@ -24,6 +24,7 @@ Arch Miku Conf — rice для Hyprland со своим переключател
 - **Темы приложений:** Tauon, Firefox и Telegram используют общую палитру. Интерфейс Firefox и сайты получают тёмное оформление; у Telegram тёмная основа и акцент от обоев.
 - **Waybar:** рабочие столы, часы, аудио, сеть, датчики системы и опциональная статистика NVIDIA GPU.
 - **Аудиовиджет RiceKit:** выбор устройств ввода и вывода, общая и приложенческая громкость, mute, Bluetooth и автоматическое переключение Bluetooth ↔ проводной выход.
+- **Аудиовизуализатор обоев:** Kwybars рисует контрастные пиксельные столбцы снизу примерно на треть экрана. В меню обоев остаётся переключатель включения.
 - **Музыкальный виджет RiceKit:** управление Tauon, обложка и информация о треке, прошедшее и полное время, перемотка.
 - **Hyprland:** Lua-конфиг для рабочих столов, окон, запуска приложений, медиаклавиш, яркости, скриншотов и старта сессии.
 - **Терминал и меню:** Kitty с динамической палитрой, Wofi для запуска приложений и Rofi для Wi-Fi.
@@ -136,6 +137,7 @@ The installer targets **Arch Linux x86_64** with Hyprland. It installs packages 
 - **Wallpaper and color themes:** choose a wallpaper or pick one at random. A readable palette is generated for Kitty, Waybar, Wofi, Rofi, Hyprland borders, and RiceKit.
 - **App themes:** Tauon, Firefox, and Telegram use the generated palette. Firefox keeps a dark interface and dark page preference. Telegram uses dark surfaces with a changing wallpaper accent.
 - **Waybar:** workspace controls, clock, audio, network, system sensors, and optional NVIDIA GPU status.
+- **Wallpaper audio visualizer:** Kwybars draws high-contrast pixel bars along the bottom, about one third of the screen high. The wallpaper picker has a single on/off switch.
 - **RiceKit audio widget:** choose output and input devices, adjust master and per-app volume, mute devices, and manage Bluetooth and automatic Bluetooth/wired switching.
 - **RiceKit music widget:** control Tauon playback, view cover art and track details, see elapsed and total time, and seek through the current track.
 - **Hyprland setup:** Lua configuration for workspaces, window controls, app shortcuts, multimedia keys, brightness, screenshots, and session startup.

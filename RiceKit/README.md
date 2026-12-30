@@ -6,13 +6,13 @@ RiceKit is the audio and music part of Arch Miku Conf. It provides two compact G
 
 - **Super + A:** output and input selectors, master mute and volume, application volume, Bluetooth status, and automatic Bluetooth/wired output switching.
 - **Alt + X:** Tauon MPRIS controls, cover art, title and artist, elapsed and total time, seek slider, previous, play/pause, and next.
-- **Wallpaper picker controls:** turn the transparent audio visualizer on or off, switch pixel bars / ASCII characters, and move it between the top and bottom edge. It follows the active wallpaper palette and captures the default output monitor.
+- **Wallpaper picker controls:** turn the bottom-edge pixel visualizer on or off. It uses the bundled Kwybars Wayland renderer, takes a contrasting color from the active wallpaper palette, and covers about one third of the screen height.
 
 The audio popover is started hidden with the Hyprland session and keeps its device list warm. Both popovers load the generated wallpaper palette and update their styling when it changes. Tauon uses the matching generated theme file too.
 
 ## Requirements
 
-Arch packages installed by the repository installer include `python`, `python-numpy`, `python-gobject`, `gtk3`, `gtk-layer-shell`, `pipewire-pulse`, `wireplumber`, `playerctl`, and `bluez-utils`. The music widget expects Tauon to expose MPRIS metadata. Audio switching uses the PulseAudio compatibility commands provided by PipeWire.
+Arch packages installed by the repository installer include `python`, `python-gobject`, `gtk3`, `gtk-layer-shell`, `pipewire-pulse`, `wireplumber`, `playerctl`, and `bluez-utils`. Kwybars 0.3.1 is bundled with its GPL license and matching source under `vendor/kwybars/`; it uses the installed PipeWire runtime. The music widget expects Tauon to expose MPRIS metadata. Audio switching uses the PulseAudio compatibility commands provided by PipeWire.
 
 ## Run manually
 
